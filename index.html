@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="favicon.svg">
 
     <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 
     <!-- Google Fonts: Bangers (Comic), Plus Jakarta Sans & Inter (Sans), JetBrains Mono (Monospace) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,10 +20,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Lucide Icons CDN -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@1.89.0/dist/umd/lucide.min.js"></script>
 
     <!-- Supabase JS v2 CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 
 
 
@@ -79,7 +79,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 
-<body class="min-h-screen px-3 py-4 sm:px-6 sm:py-8 lg:p-8 flex flex-col justify-between selection:bg-red-500 selection:text-white" data-hero="ironman">
+<body class="min-h-screen px-3 py-4 sm:px-6 sm:py-8 lg:p-8 flex flex-col selection:bg-red-500 selection:text-white" data-hero="ironman">
 
     <!-- Ambient Energy Vignette Layer -->
     <div id="ambient-glow-layer"></div>
@@ -110,7 +110,7 @@
                         </span>
                     </div>
                     <p class="font-body text-xs font-medium text-white/90 tracking-wide mt-0.5">
-                        Physical ESP32-S3 Hardware Companion
+                        ESP32 Pomodoro Hardware Companion
                     </p>
                 </div>
             </div>
@@ -167,247 +167,12 @@
     <!-- 1. LIVE HUD VIEW WRAPPER -->
     <div id="live-hud-view" class="max-w-6xl mx-auto w-full space-y-5">
 
-        <!-- HERO OPERATOR ROSTER SELECTOR CARD -->
-        <div class="neo-card bg-white p-6 flex flex-wrap items-center justify-between gap-4 mb-5">
-            <div class="flex items-center gap-3">
-                <div class="w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#FACC15] border-2 border-black flex items-center justify-center text-black shadow-none">
-                    <i data-lucide="shield" class="w-5 h-5"></i>
-                </div>
-                <div>
-                    <span class="text-[10px] font-mono text-[#64748B] font-bold block uppercase tracking-wider leading-none mb-1">OPERATOR SELECTOR</span>
-                    <h3 class="font-comic text-[18px] text-black font-bold leading-tight tracking-wide">ASSEMBLE OPERATOR:</h3>
-                </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2" id="hero-roster">
-                <!-- Iron Man Button -->
-                <button class="hero-tab neo-btn active-hero px-3.5 py-1.5 text-xs flex items-center gap-1.5 font-mono font-bold" data-hero-key="ironman" onclick="selectHero('ironman', event)" title="Click to trigger Unibeam!">
-                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="12" r="10.5" fill="#E62429" stroke="#000" stroke-width="1.5"/>
-                        <circle cx="12" cy="12" r="7.5" fill="#FFD700" stroke="#000" stroke-width="1"/>
-                        <circle cx="12" cy="12" r="4.8" fill="#00F0FF" stroke="#000" stroke-width="1"/>
-                        <polygon points="12,8 15.5,14 8.5,14" fill="#FFFFFF" stroke="#000" stroke-width="0.7"/>
-                        <circle cx="12" cy="12" r="1.5" fill="#00F0FF"/>
-                    </svg>
-                    <span>IRON MAN</span>
-                </button>
-
-                <!-- Cap Button -->
-                <button class="hero-tab neo-btn bg-white hover:bg-blue-50 text-black px-3.5 py-1.5 text-xs flex items-center gap-1.5 font-mono font-bold" data-hero-key="cap" onclick="selectHero('cap', event)" title="Click to throw Shield!">
-                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="12" r="10.5" fill="#E62429" stroke="#000" stroke-width="1.5"/>
-                        <circle cx="12" cy="12" r="8" fill="#FFFFFF" stroke="#000" stroke-width="1"/>
-                        <circle cx="12" cy="12" r="5.5" fill="#E62429" stroke="#000" stroke-width="1"/>
-                        <circle cx="12" cy="12" r="3.2" fill="#0D47A1" stroke="#000" stroke-width="0.8"/>
-                        <polygon points="12,9.2 12.8,11 14.8,11 13.2,12.2 13.8,14 12,12.8 10.2,14 10.8,12.2 9.2,11 11.2,11" fill="#FFFFFF" stroke="#000" stroke-width="0.5"/>
-                    </svg>
-                    <span>CAPTAIN AMERICA</span>
-                </button>
-
-                <!-- Thor Button -->
-                <button class="hero-tab neo-btn bg-white hover:bg-purple-50 text-black px-3.5 py-1.5 text-xs flex items-center gap-1.5 font-mono font-bold" data-hero-key="thor" onclick="selectHero('thor', event)" title="Click to summon Thunder!">
-                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
-                        <rect x="4" y="5" width="16" height="8" rx="2" fill="#94A3B8" stroke="#000" stroke-width="1.5"/>
-                        <rect x="7" y="7" width="10" height="4" fill="#CBD5E1"/>
-                        <line x1="12" y1="13" x2="12" y2="21" stroke="#78350F" stroke-width="2.5" stroke-linecap="round"/>
-                        <line x1="9" y1="21" x2="15" y2="21" stroke="#000" stroke-width="2" stroke-linecap="round"/>
-                        <polygon points="19,3 15.5,7.5 18.5,8 14.5,13" fill="#00F0FF" stroke="#000" stroke-width="0.8"/>
-                    </svg>
-                    <span>THOR</span>
-                </button>
-
-                <!-- Spider-Man Button -->
-                <button class="hero-tab neo-btn bg-white hover:bg-red-50 text-black px-3.5 py-1.5 text-xs flex items-center gap-1.5 font-mono font-bold" data-hero-key="spidey" onclick="selectHero('spidey', event)" title="Click to shoot Web!">
-                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
-                        <ellipse cx="12" cy="12" rx="9.5" ry="10.5" fill="#EF4444" stroke="#000" stroke-width="1.5"/>
-                        <line x1="12" y1="1.5" x2="12" y2="22.5" stroke="#000" stroke-width="1"/>
-                        <line x1="2.5" y1="12" x2="21.5" y2="12" stroke="#000" stroke-width="1"/>
-                        <ellipse cx="12" cy="12" rx="5.5" ry="6.5" fill="none" stroke="#000" stroke-width="1"/>
-                        <path d="M5.5 8.5 Q10 8 11 11.5 Q8 12 5.5 8.5 Z" fill="#FFFFFF" stroke="#000" stroke-width="1.2"/>
-                        <path d="M18.5 8.5 Q14 8 13 11.5 Q16 12 18.5 8.5 Z" fill="#FFFFFF" stroke="#000" stroke-width="1.2"/>
-                    </svg>
-                    <span>SPIDER-MAN</span>
-                </button>
-
-                <!-- Hulk Button -->
-                <button class="hero-tab neo-btn bg-white hover:bg-emerald-50 text-black px-3.5 py-1.5 text-xs flex items-center gap-1.5 font-mono font-bold" data-hero-key="hulk" onclick="selectHero('hulk', event)" title="Click for Hulk Smash!">
-                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="12" r="10.5" fill="#10B981" stroke="#000" stroke-width="1.5"/>
-                        <path d="M7 13 C7 9, 10 7, 14 7 C17 7, 18 9, 18 12 C18 16, 15 18, 12 18 C9 18, 7 16, 7 13 Z" fill="#047857" stroke="#000" stroke-width="1.2"/>
-                        <rect x="8" y="9" width="2.8" height="4.5" rx="1" fill="#10B981" stroke="#000" stroke-width="0.8"/>
-                        <rect x="11.2" y="8" width="2.8" height="5.5" rx="1" fill="#10B981" stroke="#000" stroke-width="0.8"/>
-                        <rect x="14.4" y="9" width="2.5" height="4.5" rx="1" fill="#10B981" stroke="#000" stroke-width="0.8"/>
-                    </svg>
-                    <span>HULK</span>
-                </button>
-            </div>
-        </div>
-
-    <!-- Main Superhero Mission Center Matrix (Strictly Aligned Grid) -->
+    <!-- HOME: timer first, hero beside it, today's numbers + rank below -->
     <main class="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        
-        <!-- LEFT COLUMN (Column 1-6): Hero Operator & S.H.I.E.L.D. Mission Debriefs -->
-        <section class="lg:col-span-6 flex flex-col gap-5">
 
-            <!-- Card 1: Active Superhero Operator Dossier Card -->
-            <div class="neo-card bg-white p-6 flex flex-col justify-between relative overflow-hidden flex-1" id="hero-operator-card">
-                
-                <!-- Standardized Card Header -->
-                <div class="flex items-center justify-between pb-0">
-                    <div class="flex items-center gap-3">
-                        <div class="w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#FACC15] border-2 border-black flex items-center justify-center text-black shadow-none" id="hero-emblem-icon">
-                            <!-- Injected dynamically in JS -->
-                        </div>
-                        <div>
-                            <span class="text-[10px] font-mono text-[#64748B] font-bold block uppercase tracking-wider leading-none mb-1">ACTIVE OPERATOR</span>
-                            <h3 id="hero-name-label" class="font-comic text-[18px] text-black font-bold leading-tight tracking-wide">
-                                IRON MAN (TONY STARK)
-                            </h3>
-                        </div>
-                    </div>
-
-                    <span id="hero-status-tag" class="hud-badge bg-black text-white">
-                        COMBAT LOCK
-                    </span>
-                </div>
-
-                <!-- Divider Line -->
-                <div class="border-t-2 border-black mt-4 mb-5 w-full"></div>
-
-                <!-- Hero Mascot Stage with Interactive Superpower Effects -->
-                <div class="flex flex-col sm:flex-row items-center gap-4 my-2">
-                    
-                    <!-- Dynamic Hero Avatar (Click to trigger Superpower: Web, Smash, Shield, Thunder, Laser!) -->
-                    <div class="relative cursor-pointer group flex-shrink-0" onclick="triggerHeroCheer()" title="Click to trigger Superpower energy!">
-                        
-                        <div id="hero-avatar-stage" class="w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center energy-pulse transition-transform group-hover:scale-105 group-active:scale-95 relative">
-                            <svg id="hero-svg" viewBox="0 0 160 160" class="w-full h-full drop-shadow-[4px_4px_0px_#000]">
-                                <!-- Dynamically drawn based on selected hero and state -->
-                            </svg>
-
-                            <!-- Dynamic Superpower Visual Effect Overlay Container -->
-                            <div id="hero-energy-fx" class="absolute inset-0 pointer-events-none flex items-center justify-center overflow-visible z-20"></div>
-                        </div>
-
-                        <!-- Comic Action Sticker -->
-                        <span id="hero-action-sticker" class="absolute -bottom-1 -right-1 bg-[#FACC15] border-2 border-black text-[9px] font-comic px-1.5 py-0.5 rounded shadow-none font-bold rotate-6 group-hover:rotate-12 transition-transform">
-                            BAM!
-                        </span>
-                    </div>
-
-                    <!-- Unified Sub-Well: Comic Dialogue Speech Balloon -->
-                    <div id="hero-speech-balloon" class="sub-well flex-1 w-full relative smooth-pop">
-                        <p id="hero-speech" class="font-comic font-bold text-lg sm:text-2xl text-zinc-950 uppercase tracking-wider leading-snug drop-shadow-sm">
-                            "F.R.I.D.A.Y. IS ONLINE. PRESS THE PHYSICAL ESP32 BUTTON TO ENGAGE FOCUS THRUSTERS!"
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Infinity Gauntlet 4-Cycle Matrix -->
-                <div class="mt-4 pt-3 border-t-2 border-black flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-1.5 text-xs font-mono font-bold text-zinc-700">
-                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#FACC15]"></i>
-                        <span>INFINITY CYCLE:</span>
-                    </div>
-                    <div class="flex items-center gap-2" id="infinity-slots">
-                        <!-- Injected dynamically in JS -->
-                    </div>
-                </div>
-
-
-
-            </div>
-
-            <!-- Card 2: S.H.I.E.L.D. Mission Logs Card -->
-            <div id="mission-logs-card" class="bg-white p-6 flex flex-col justify-between flex-1 border-4 border-black rounded-3xl shadow-[6px_6px_0px_0px_#000]">
-                
-                <!-- Standardized Card Header -->
-                <div class="flex items-center justify-between pb-0 gap-3">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-amber-400 border-2 border-black flex items-center justify-center text-black p-2 shadow-none shrink-0">
-                            <i data-lucide="clipboard-list" class="w-5 h-5"></i>
-                        </div>
-                        <div>
-                            <span class="text-[10px] font-mono text-[#64748B] font-bold block uppercase tracking-wider leading-none mb-1">TACTICAL DEBRIEF</span>
-                            <h3 class="font-comic italic text-lg sm:text-xl text-black font-black leading-tight tracking-wide uppercase whitespace-nowrap">
-                                S.H.I.E.L.D. MISSION LOGS
-                            </h3>
-                        </div>
-                    </div>
-
-                    <!-- Right Header Badge: Real-time Today's Sessions -->
-                    <span id="today-sessions-badge" class="border-2 border-black rounded-lg px-3 py-1.5 font-mono text-xs font-bold bg-white text-black shadow-none flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                        <i data-lucide="calendar" class="w-3.5 h-3.5 text-black"></i>
-                        <span id="today-sessions-text">TODAY: 0 SESSIONS</span>
-                    </span>
-                </div>
-
-                <!-- Divider Line -->
-                <div class="border-t-2 border-black my-4 w-full"></div>
-
-                <!-- INNER DEPLOYMENT CONTAINER -->
-                <div class="bg-[#F7F4EB] border-[3px] border-black rounded-2xl p-4">
-                    <div class="flex justify-between items-center text-xs font-mono font-bold uppercase tracking-wider text-black mb-3.5">
-                        <span class="flex items-center gap-1.5 font-bold min-w-0">
-                            <i data-lucide="check-circle-2" class="w-4 h-4 text-[#E11D48] shrink-0"></i>
-                            <span id="deployment-wave-title" class="truncate">DEPLOYMENT WAVE #1 (4 SESSIONS)</span>
-                        </span>
-                        <span id="wave-objective-counter" class="text-slate-800 font-mono font-bold text-xs shrink-0 whitespace-nowrap">OBJECTIVE: 0 / 4 DONE</span>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="daily-milestones-grid">
-                        <div class="mission-card w-full bg-white text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between shadow-[2px_2px_0px_#000] select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-zinc-100 text-black flex items-center justify-center font-mono font-black text-xs shrink-0 shadow-[1px_1px_0px_#000]">1</span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase whitespace-nowrap text-black">MISSION ALPHA</span>
-                            </div>
-                            <span class="text-[10px] font-mono text-zinc-500 font-bold tracking-wider shrink-0 ml-1.5 whitespace-nowrap">STANDBY</span>
-                        </div>
-                        <div class="mission-card w-full bg-white text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between shadow-[2px_2px_0px_#000] select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-zinc-100 text-black flex items-center justify-center font-mono font-black text-xs shrink-0 shadow-[1px_1px_0px_#000]">2</span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase whitespace-nowrap text-black">MISSION BETA</span>
-                            </div>
-                            <span class="text-[10px] font-mono text-zinc-500 font-bold tracking-wider shrink-0 ml-1.5 whitespace-nowrap">STANDBY</span>
-                        </div>
-                        <div class="mission-card w-full bg-white text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between shadow-[2px_2px_0px_#000] select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-zinc-100 text-black flex items-center justify-center font-mono font-black text-xs shrink-0 shadow-[1px_1px_0px_#000]">3</span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase whitespace-nowrap text-black">MISSION GAMMA</span>
-                            </div>
-                            <span class="text-[10px] font-mono text-zinc-500 font-bold tracking-wider shrink-0 ml-1.5 whitespace-nowrap">STANDBY</span>
-                        </div>
-                        <div class="mission-card w-full bg-white text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between shadow-[2px_2px_0px_#000] select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-zinc-100 text-black flex items-center justify-center font-mono font-black text-xs shrink-0 shadow-[1px_1px_0px_#000]">4</span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase whitespace-nowrap text-black">MISSION DELTA</span>
-                            </div>
-                            <span class="text-[10px] font-mono text-zinc-500 font-bold tracking-wider shrink-0 ml-1.5 whitespace-nowrap">STANDBY</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Bottom Metrics Row -->
-                <div class="mt-4 pt-3 border-t-2 border-black flex flex-wrap items-center justify-between gap-3 text-xs font-mono font-bold uppercase tracking-wider text-black">
-                    <div class="flex items-center gap-1.5">
-                        <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
-                        <span>TOTAL FOCUS: <span id="total-focus-mins-text" class="text-black font-extrabold">0 MINS</span></span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <i data-lucide="award" class="w-4 h-4 text-amber-500"></i>
-                        <span>FULL PROTOCOLS CLEARED: <span id="full-protocols-text" class="text-black font-extrabold">0x [4/4]</span></span>
-                    </div>
-                </div>
-
-            </div>
-
-        </section>
-
-        <!-- RIGHT COLUMN (Column 7-12): THE HERO CLOCK + S.H.I.E.L.D. Metrics -->
-        <section class="lg:col-span-6 flex flex-col gap-5">
-
-            <!-- Card 3: THE HERO CLOCK CARD -->
-            <div id="main-clock-card" class="neo-card bg-white p-6 relative overflow-hidden flex flex-col justify-between flex-1">
+        <!-- Mission timer (primary) -->
+        <section class="lg:col-span-7 flex flex-col">
+            <div id="main-clock-card" class="neo-card bg-white p-6 relative overflow-hidden flex flex-col justify-between h-full">
                 
                 <!-- Standardized Card Header -->
                 <div class="flex items-center justify-between pb-0">
@@ -445,10 +210,11 @@
                     </div>
 
                     <!-- Giant Bold High-Contrast Clock Digits (Sized to fit perfectly without cutting) -->
-                    <div class="py-0.5">
-                        <div id="timer-display" class="font-comic text-6xl sm:text-7xl md:text-8xl text-black select-none leading-none tracking-tight">
+                    <div class="py-4 sm:py-6 flex-1 flex flex-col items-center justify-center">
+                        <div id="timer-display" class="font-comic text-[5.5rem] sm:text-9xl xl:text-[10rem] text-black select-none leading-none tracking-tight">
                             25:00
                         </div>
+                        <div id="timer-ends-at" class="mt-1 text-[11px] sm:text-xs font-mono font-bold uppercase tracking-wider text-slate-600">PAUSED</div>
                     </div>
 
                     <!-- Standardized Progress Bar: Repulsor Core Charge -->
@@ -474,7 +240,7 @@
                             <div class="text-left">
                                 <span class="text-[9px] font-mono font-bold text-[#64748B] uppercase tracking-wider block leading-none mb-0.5">HARDWARE MIRROR</span>
                                 <p id="hardware-instruction-text" class="text-[11px] sm:text-xs font-bold text-black font-comic tracking-wide leading-tight uppercase">
-                                    PRESS THE BUTTON ON YOUR DESK ESP32-S3 TO CONTROL SESSION STATE.
+                                    CONNECTING TO ESP32...
                                 </p>
                             </div>
                         </div>
@@ -486,12 +252,149 @@
                 </div>
 
             </div>
+        </section>
 
-            <!-- Card 4 & Stat Cards Container -->
-            <div class="flex-1 flex flex-col gap-5 justify-between">
+        <!-- Active hero, operator switch, infinity cycle -->
+        <section class="lg:col-span-5 flex flex-col">
+            <div class="neo-card bg-white p-6 flex flex-col justify-between relative overflow-hidden h-full" id="hero-operator-card">
                 
-                <!-- 3 Superhero Comic Metrics Blocks (Uniform Outer Card Style) -->
-                <div class="grid grid-cols-3 gap-3">
+                <!-- Standardized Card Header -->
+                <div class="flex items-center justify-between pb-0">
+                    <div class="flex items-center gap-3">
+                        <div class="w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#FACC15] border-2 border-black flex items-center justify-center text-black shadow-none" id="hero-emblem-icon">
+                            <!-- Injected dynamically in JS -->
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-mono text-[#64748B] font-bold block uppercase tracking-wider leading-none mb-1">ACTIVE OPERATOR</span>
+                            <h3 id="hero-name-label" class="font-comic text-[18px] text-black font-bold leading-tight tracking-wide">
+                                IRON MAN (TONY STARK)
+                            </h3>
+                        </div>
+                    </div>
+
+                    <span id="hero-status-tag" class="hud-badge bg-black text-white">
+                        COMBAT LOCK
+                    </span>
+                </div>
+
+                <!-- Divider Line -->
+                <div class="border-t-2 border-black mt-4 mb-5 w-full"></div>
+
+                <!-- Hero Mascot Stage with Interactive Superpower Effects -->
+                <div class="flex flex-col sm:flex-row lg:flex-col items-center gap-4 my-2 flex-1 justify-center">
+                    
+                    <!-- Dynamic Hero Avatar (Click to trigger Superpower: Web, Smash, Shield, Thunder, Laser!) -->
+                    <div class="relative cursor-pointer group flex-shrink-0" onclick="triggerHeroCheer()" title="Click to trigger Superpower energy!">
+                        
+                        <div id="hero-avatar-stage" class="w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center energy-pulse transition-transform group-hover:scale-105 group-active:scale-95 relative">
+                            <svg id="hero-svg" viewBox="0 0 160 160" class="w-full h-full drop-shadow-[4px_4px_0px_#000]">
+                                <!-- Dynamically drawn based on selected hero and state -->
+                            </svg>
+
+                            <!-- Dynamic Superpower Visual Effect Overlay Container -->
+                            <div id="hero-energy-fx" class="absolute inset-0 pointer-events-none flex items-center justify-center overflow-visible z-20"></div>
+                        </div>
+
+                        <!-- Comic Action Sticker -->
+                        <span id="hero-action-sticker" class="absolute -bottom-1 -right-1 bg-[#FACC15] border-2 border-black text-[9px] font-comic px-1.5 py-0.5 rounded shadow-none font-bold rotate-6 group-hover:rotate-12 transition-transform">
+                            BAM!
+                        </span>
+                    </div>
+
+                    <!-- Unified Sub-Well: Comic Dialogue Speech Balloon -->
+                    <div id="hero-speech-balloon" class="sub-well flex-1 w-full relative smooth-pop">
+                        <p id="hero-speech" class="font-comic font-bold text-lg sm:text-xl text-zinc-950 text-center uppercase tracking-wider leading-snug drop-shadow-sm">
+                            "F.R.I.D.A.Y. IS ONLINE. PRESS THE PHYSICAL ESP32 BUTTON TO ENGAGE FOCUS THRUSTERS!"
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Operator roster (was its own card) -->
+                <div class="mt-4 pt-3 border-t-2 border-black">
+                    <span class="text-[10px] font-mono text-[#64748B] font-bold block uppercase tracking-wider leading-none mb-2">SWITCH OPERATOR</span>
+                    <div class="flex flex-wrap items-center gap-1.5" id="hero-roster">
+                <!-- Iron Man Button -->
+                <button class="hero-tab neo-btn active-hero px-2.5 py-1 text-[11px] flex items-center gap-1.5 font-mono font-bold" data-hero-key="ironman" onclick="selectHero('ironman', event)" title="Click to trigger Unibeam!">
+                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="10.5" fill="#E62429" stroke="#000" stroke-width="1.5"/>
+                        <circle cx="12" cy="12" r="7.5" fill="#FFD700" stroke="#000" stroke-width="1"/>
+                        <circle cx="12" cy="12" r="4.8" fill="#00F0FF" stroke="#000" stroke-width="1"/>
+                        <polygon points="12,8 15.5,14 8.5,14" fill="#FFFFFF" stroke="#000" stroke-width="0.7"/>
+                        <circle cx="12" cy="12" r="1.5" fill="#00F0FF"/>
+                    </svg>
+                    <span>IRON MAN</span>
+                </button>
+
+                <!-- Cap Button -->
+                <button class="hero-tab neo-btn bg-white hover:bg-blue-50 text-black px-2.5 py-1 text-[11px] flex items-center gap-1.5 font-mono font-bold" data-hero-key="cap" onclick="selectHero('cap', event)" title="Click to throw Shield!">
+                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="10.5" fill="#E62429" stroke="#000" stroke-width="1.5"/>
+                        <circle cx="12" cy="12" r="8" fill="#FFFFFF" stroke="#000" stroke-width="1"/>
+                        <circle cx="12" cy="12" r="5.5" fill="#E62429" stroke="#000" stroke-width="1"/>
+                        <circle cx="12" cy="12" r="3.2" fill="#0D47A1" stroke="#000" stroke-width="0.8"/>
+                        <polygon points="12,9.2 12.8,11 14.8,11 13.2,12.2 13.8,14 12,12.8 10.2,14 10.8,12.2 9.2,11 11.2,11" fill="#FFFFFF" stroke="#000" stroke-width="0.5"/>
+                    </svg>
+                    <span>CAPTAIN AMERICA</span>
+                </button>
+
+                <!-- Thor Button -->
+                <button class="hero-tab neo-btn bg-white hover:bg-purple-50 text-black px-2.5 py-1 text-[11px] flex items-center gap-1.5 font-mono font-bold" data-hero-key="thor" onclick="selectHero('thor', event)" title="Click to summon Thunder!">
+                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                        <rect x="4" y="5" width="16" height="8" rx="2" fill="#94A3B8" stroke="#000" stroke-width="1.5"/>
+                        <rect x="7" y="7" width="10" height="4" fill="#CBD5E1"/>
+                        <line x1="12" y1="13" x2="12" y2="21" stroke="#78350F" stroke-width="2.5" stroke-linecap="round"/>
+                        <line x1="9" y1="21" x2="15" y2="21" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+                        <polygon points="19,3 15.5,7.5 18.5,8 14.5,13" fill="#00F0FF" stroke="#000" stroke-width="0.8"/>
+                    </svg>
+                    <span>THOR</span>
+                </button>
+
+                <!-- Spider-Man Button -->
+                <button class="hero-tab neo-btn bg-white hover:bg-red-50 text-black px-2.5 py-1 text-[11px] flex items-center gap-1.5 font-mono font-bold" data-hero-key="spidey" onclick="selectHero('spidey', event)" title="Click to shoot Web!">
+                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                        <ellipse cx="12" cy="12" rx="9.5" ry="10.5" fill="#EF4444" stroke="#000" stroke-width="1.5"/>
+                        <line x1="12" y1="1.5" x2="12" y2="22.5" stroke="#000" stroke-width="1"/>
+                        <line x1="2.5" y1="12" x2="21.5" y2="12" stroke="#000" stroke-width="1"/>
+                        <ellipse cx="12" cy="12" rx="5.5" ry="6.5" fill="none" stroke="#000" stroke-width="1"/>
+                        <path d="M5.5 8.5 Q10 8 11 11.5 Q8 12 5.5 8.5 Z" fill="#FFFFFF" stroke="#000" stroke-width="1.2"/>
+                        <path d="M18.5 8.5 Q14 8 13 11.5 Q16 12 18.5 8.5 Z" fill="#FFFFFF" stroke="#000" stroke-width="1.2"/>
+                    </svg>
+                    <span>SPIDER-MAN</span>
+                </button>
+
+                <!-- Hulk Button -->
+                <button class="hero-tab neo-btn bg-white hover:bg-emerald-50 text-black px-2.5 py-1 text-[11px] flex items-center gap-1.5 font-mono font-bold" data-hero-key="hulk" onclick="selectHero('hulk', event)" title="Click for Hulk Smash!">
+                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="10.5" fill="#10B981" stroke="#000" stroke-width="1.5"/>
+                        <path d="M7 13 C7 9, 10 7, 14 7 C17 7, 18 9, 18 12 C18 16, 15 18, 12 18 C9 18, 7 16, 7 13 Z" fill="#047857" stroke="#000" stroke-width="1.2"/>
+                        <rect x="8" y="9" width="2.8" height="4.5" rx="1" fill="#10B981" stroke="#000" stroke-width="0.8"/>
+                        <rect x="11.2" y="8" width="2.8" height="5.5" rx="1" fill="#10B981" stroke="#000" stroke-width="0.8"/>
+                        <rect x="14.4" y="9" width="2.5" height="4.5" rx="1" fill="#10B981" stroke="#000" stroke-width="0.8"/>
+                    </svg>
+                    <span>HULK</span>
+                </button>
+            </div>
+                </div>
+
+                <!-- Infinity Gauntlet 4-Cycle Matrix -->
+                <div class="mt-4 pt-3 border-t-2 border-black flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-1.5 text-xs font-mono font-bold text-zinc-700">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#FACC15]"></i>
+                        <span>INFINITY CYCLE:</span>
+                    </div>
+                    <div class="flex items-center gap-2" id="infinity-slots">
+                        <!-- Injected dynamically in JS -->
+                    </div>
+                </div>
+
+
+
+            </div>
+        </section>
+
+        <!-- Today's numbers -->
+        <section class="lg:col-span-7">
+            <div class="grid grid-cols-3 gap-3 sm:gap-5 h-full">
                     
                     <!-- Threats Neutralized (Today's Completed Sessions) -->
                     <div class="neo-card bg-[#E11D48] text-white p-6 flex flex-col justify-between" title="Today's completed focus sessions">
@@ -537,9 +440,11 @@
                     </div>
 
                 </div>
+        </section>
 
-                <!-- S.H.I.E.L.D. Clearance & XP Card (Positioned below stats) -->
-                <div class="neo-card bg-white p-6" id="clearance-card">
+        <!-- Rank & XP -->
+        <section class="lg:col-span-5">
+            <div class="neo-card bg-white p-6 h-full cursor-pointer flex flex-col justify-between" id="clearance-card">
                     
                     <!-- Standardized Card Header -->
                     <div class="flex items-center justify-between pb-0">
@@ -578,22 +483,41 @@
                         <div class="w-full h-[14px] bg-white rounded-full border-2 border-black p-0 overflow-hidden relative shadow-none">
                             <div id="xp-fill-bar" class="h-full bg-[#E11D48] rounded-full transition-all duration-700 ease-out" style="width: 5%"></div>
                         </div>
-                        <div class="flex justify-between items-center text-[11px] text-slate-500 font-mono font-bold uppercase tracking-wider pt-0.5">
+                        <div class="flex flex-wrap justify-between items-start gap-x-4 gap-y-1 text-[11px] text-slate-500 font-mono font-bold uppercase tracking-wider pt-0.5">
                             <span id="xp-next-milestone" class="flex items-center gap-1 text-[#E11D48]">
                                 <i data-lucide="zap" class="w-3 h-3"></i>
-                                <span>+10 XP PER FOCUS MINUTE</span>
+                                <span class="whitespace-nowrap">+10 XP/FOCUS MIN · +5/BREAK MIN</span>
                             </span>
-                            <span id="xp-next-rank-text" class="text-slate-500 font-bold">NEXT: FIELD INITIATE</span>
+                            <span id="xp-next-rank-text" class="text-slate-500 font-bold text-right ml-auto">NEXT: FIELD INITIATE</span>
                         </div>
                     </div>
 
                 </div>
-
-            </div>
-
         </section>
 
     </main>
+
+    <!-- Recent Missions (last 8 sessions from Supabase) -->
+    <section class="w-full mt-5">
+        <div class="neo-card bg-white p-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#06B6D4] border-2 border-black flex items-center justify-center text-black shadow-none">
+                        <i data-lucide="scroll-text" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-mono text-[#64748B] font-bold block uppercase tracking-wider leading-none mb-1">MISSION LOG</span>
+                        <h3 class="font-comic text-[18px] text-black font-bold leading-tight tracking-wide">RECENT MISSIONS</h3>
+                    </div>
+                </div>
+                <span id="log-count-tag" class="hud-badge bg-black text-[#FACC15]">0 RECORDED</span>
+            </div>
+            <div class="border-t-2 border-black mt-3.5 mb-3.5 w-full"></div>
+            <div id="session-log-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div class="text-center text-zinc-500 text-xs font-mono font-bold uppercase tracking-wider py-6 md:col-span-2">LOADING...</div>
+            </div>
+        </div>
+    </section>
 
     </div> <!-- Close #live-hud-view -->
 
@@ -618,6 +542,7 @@
                         <span id="stat-alltime-hours">0.0</span><span class="text-xl font-normal ml-1">h</span>
                     </div>
                 </div>
+                <span id="stat-alltime-sessions-count" class="font-mono text-[10px] font-bold text-white/85 uppercase tracking-wider">0 OPS</span>
 
             </div>
 
@@ -971,8 +896,9 @@
                             </div>
                             <div class="min-w-0">
                                 <span class="text-[10px] font-mono text-[#64748B] font-bold block uppercase tracking-wider leading-none mb-1">CHRONO TACTICAL PROFILE</span>
-                                <h3 class="font-comic text-xl text-black font-bold leading-tight tracking-wide uppercase truncate">
-                                    PEAK FOCUS HOURS
+                                <h3 class="font-comic text-xl text-black font-bold leading-tight tracking-wide uppercase truncate flex items-center gap-2">
+                                    <span>PEAK FOCUS HOURS</span>
+                                    <span id="peak-badge-tag" class="font-mono text-[10px] font-bold bg-black text-[#FACC15] px-1.5 py-0.5 rounded border border-black tracking-wider">7D SPECTRUM</span>
                                 </h3>
                             </div>
                         </div>
@@ -1130,17 +1056,17 @@
     </div>
 
     <!-- Bottom Avengers Operational Banner (Cleaned as requested) -->
-    <footer class="max-w-6xl mx-auto w-full mt-6">
+    <footer class="max-w-6xl mx-auto w-full mt-auto pt-6">
         <div class="neo-card bg-black text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div class="flex items-center gap-2.5">
                 <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
                 <i data-lucide="radio" class="w-4 h-4 text-cyan-400"></i>
                 <span class="font-mono text-xs text-cyan-400 font-bold uppercase tracking-wider">
-                    AVENGERS SATELLITE LINK: STANDALONE UI SHOWCASE ONLINE
+                    AVENGERS SATELLITE LINK: LIVE SYNC VIA SUPABASE
                 </span>
             </div>
             <div class="font-mono text-xs text-zinc-400 font-bold uppercase tracking-wider">
-                <span>INTERACTIVE UI PREVIEW</span>
+                <span>ASIA/DHAKA TIME</span>
             </div>
         </div>
     </footer>

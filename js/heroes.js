@@ -483,7 +483,12 @@
             }
         };
 
-        let currentHeroKey = localStorage.getItem('avengers_selected_hero') || 'ironman';
+        // Normalize stored hero key (old builds saved 'spiderman'); unknown keys fall back to ironman
+        function normalizeHeroKey(key) {
+            if (key === 'spiderman') key = 'spidey';
+            return (key && Object.prototype.hasOwnProperty.call(HERO_PROFILES, key)) ? key : 'ironman';
+        }
+        let currentHeroKey = normalizeHeroKey(safeStorageGet('avengers_selected_hero'));
 
         function triggerPowerSurge() {
             document.body.classList.remove('power-surge');
@@ -495,9 +500,9 @@
         }
 
         function selectHero(heroKey, e) {
-            if (heroKey === 'spiderman') heroKey = 'spidey';
+            heroKey = normalizeHeroKey(heroKey);
             currentHeroKey = heroKey;
-            localStorage.setItem('avengers_selected_hero', heroKey);
+            safeStorageSet('avengers_selected_hero', heroKey);
 
             // Update CSS Variable Theme Engine on body
             document.body.setAttribute('data-hero', heroKey);
@@ -765,7 +770,7 @@
         function triggerHeroCheer() {
             triggerPowerSurge();
             triggerSuperpower(currentHeroKey);
-            const hero = HERO_PROFILES[currentHeroKey];
+            const hero = HERO_PROFILES[currentHeroKey] || HERO_PROFILES.ironman;
             hero.pokedRecently = true;
 
             const cheerQuotes = [

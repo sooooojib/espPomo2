@@ -2,3 +2,9 @@
 Thumbs.db
 node_modules/
 *.log
+
+# ESP32 credentials (use espcode/esp32_pomodoro/secrets.example.h as template)
+secrets.h
+
+# Arduino build output
+espcode/**/build/

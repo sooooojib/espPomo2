@@ -75,6 +75,112 @@
             return key === todayKey;
         }
 
+        // ---------------------------------------------------------------------
+        // Shared helpers (storage, session math, escaping, paged log fetch)
+        // ---------------------------------------------------------------------
+        function safeStorageGet(key, fallback = null) {
+            try {
+                const v = window.localStorage.getItem(key);
+                return v === null ? fallback : v;
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        function safeStorageSet(key, value) {
+            try { window.localStorage.setItem(key, value); } catch (e) { /* private mode / quota */ }
+        }
+
+        const DEFAULT_PHASE_MINUTES = { WORK: 25, SPECIAL: 25, CUSTOM: 25, SHORT_BREAK: 5, LONG_BREAK: 15 };
+
+        function isFocusPhase(phase) {
+            return phase === 'WORK' || isCustomPhase(phase);
+        }
+
+        function isBreakPhase(phase) {
+            return phase === 'SHORT_BREAK' || phase === 'LONG_BREAK';
+        }
+
+        // Real length of a logged session in minutes (falls back to the phase default)
+        function sessionMinutes(log) {
+            if (!log) return 0;
+            const n = Number(log.duration_minutes);
+            if (Number.isFinite(n) && n > 0) return n;
+            return DEFAULT_PHASE_MINUTES[log.phase] || 25;
+        }
+
+        // XP: focus +10/min, break +5/min
+        function sessionXP(log) {
+            if (!log) return 0;
+            const mins = sessionMinutes(log);
+            if (isFocusPhase(log.phase)) return mins * 10;
+            if (isBreakPhase(log.phase)) return mins * 5;
+            return 0;
+        }
+
+        function phaseDisplayName(phase) {
+            if (phase === 'WORK') return 'WORK';
+            if (isCustomPhase(phase)) return 'SPECIAL';
+            if (isBreakPhase(phase)) return 'BREAK';
+            return String(phase || 'UNKNOWN');
+        }
+
+        function escapeHtml(value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // Fetch every session_logs row (Supabase caps a single request at 1000 rows).
+        // Concurrent callers share one in-flight request. On error the last good
+        // result is returned so a network blip never wipes the dashboard.
+        const SESSION_LOG_PAGE = 1000;
+        let _sessionLogsCache = null;
+        let _sessionLogsInFlight = null;
+
+        function fetchAllSessionLogs() {
+            if (!supabaseClient) return Promise.resolve(_sessionLogsCache || []);
+            if (_sessionLogsInFlight) return _sessionLogsInFlight;
+
+            _sessionLogsInFlight = (async () => {
+                try {
+                    const all = [];
+                    for (let from = 0; ; from += SESSION_LOG_PAGE) {
+                        const { data, error } = await supabaseClient
+                            .from('session_logs')
+                            .select('*')
+                            .order('completed_at', { ascending: false })
+                            .range(from, from + SESSION_LOG_PAGE - 1);
+                        if (error) throw error;
+                        if (!data || data.length === 0) break;
+                        all.push(...data);
+                        if (data.length < SESSION_LOG_PAGE) break;
+                    }
+                    _sessionLogsCache = all;
+                    return all;
+                } catch (err) {
+                    console.warn('fetchAllSessionLogs:', err);
+                    return _sessionLogsCache || [];
+                } finally {
+                    _sessionLogsInFlight = null;
+                }
+            })();
+            return _sessionLogsInFlight;
+        }
+
+        // Last N Dhaka calendar date keys, oldest first (today included)
+        function lastDhakaDateKeys(n) {
+            const keys = [];
+            const now = Date.now();
+            for (let i = n - 1; i >= 0; i--) {
+                keys.push(getDhakaDateKey(new Date(now - i * 86400000)));
+            }
+            return keys;
+        }
+
         function switchView(viewName) {
             currentActiveView = viewName;
             if (typeof AudioEngine !== 'undefined') {

@@ -21,85 +21,12 @@
             pageSize: 10
         };
 
-        // Realistic 60-day historical logs generator (showcase / initial state fallback)
-        function generateShowcaseHistoricalLogs() {
-            const logs = [];
-            const now = Date.now();
-
-            for (let dayOffset = 59; dayOffset >= 0; dayOffset--) {
-                const dayDate = new Date(now - dayOffset * 24 * 60 * 60 * 1000);
-                const dayOfWeek = dayDate.getDay();
-
-                let workSessionsCount;
-                if (dayOffset <= 7) {
-                    // Active current streak: 2 to 5 sessions every day in the last 7 days
-                    workSessionsCount = ((dayOffset * 3) % 4) + 2;
-                } else if (dayOfWeek === 0) {
-                    workSessionsCount = (dayOffset % 3 === 0) ? 1 : 0;
-                } else if (dayOffset % 5 === 0) {
-                    workSessionsCount = 0;
-                } else {
-                    workSessionsCount = (dayOffset % 4) + 1;
-                }
-
-                for (let s = 0; s < workSessionsCount; s++) {
-                    const hour = 9 + ((s * 3 + dayOffset) % 12);
-                    const minute = (s * 17) % 60;
-                    const sessionTime = new Date(dayDate);
-                    sessionTime.setHours(hour, minute, 0, 0);
-
-                    // Add occasional realistic custom standalone sessions with varying durations (5-60m)
-                    const isCustom = (dayOffset % 5 === 1 && s === 0) || (dayOffset === 1 && s === 1);
-                    const customDur = (s === 1) ? 40 : 15;
-                    const showcaseHeroKeys = ['ironman', 'ironman', 'cap', 'thor', 'spidey', 'hulk'];
-                    const sessionHero = showcaseHeroKeys[(s + dayOffset) % showcaseHeroKeys.length];
-
-                    logs.push({
-                        id: `log-${dayOffset}-${s}-w`,
-                        phase: isCustom ? 'SPECIAL' : 'WORK',
-                        duration_minutes: isCustom ? customDur : 25,
-                        completed_at: sessionTime.toISOString(),
-                        hero: sessionHero
-                    });
-
-                    // Break durations dynamically vary between 5 and 45 mins
-                    const breakDuration = (s === 3) ? 20 : ((dayOffset % 2 === 0) ? 10 : 5);
-                    const breakTime = new Date(sessionTime.getTime() + (isCustom ? customDur : 25) * 60 * 1000);
-                    logs.push({
-                        id: `log-${dayOffset}-${s}-b`,
-                        phase: (s === 3) ? 'LONG_BREAK' : 'SHORT_BREAK',
-                        duration_minutes: breakDuration,
-                        completed_at: breakTime.toISOString()
-                    });
-                }
-            }
-
-            logs.sort((a, b) => new Date(b.completed_at) - new Date(a.completed_at));
-            return logs;
-        }
-
         async function loadTacticalStats() {
-            let allLogs = [];
-            if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-                try {
-                    const { data, error } = await supabaseClient
-                        .from('session_logs')
-                        .select('*')
-                        .order('completed_at', { ascending: false });
-                    if (!error && data && data.length > 0) {
-                        allLogs = data;
-                    }
-                } catch (err) {
-                    console.warn("Supabase fetch allLogs error:", err);
-                }
-            }
-
-            if (!allLogs || allLogs.length === 0) {
-                allLogs = generateShowcaseHistoricalLogs();
-            }
+            // Real data only (no demo fallback); empty list renders empty states
+            const allLogs = await fetchAllSessionLogs();
 
             tacticalArchiveData.allLogs = allLogs;
-            tacticalArchiveData.workLogs = allLogs.filter(l => l.phase === 'WORK' || (typeof isCustomPhase === 'function' && isCustomPhase(l.phase)));
+            tacticalArchiveData.workLogs = allLogs.filter(l => isFocusPhase(l.phase));
 
             renderTacticalKPIs(tacticalArchiveData.allLogs, tacticalArchiveData.workLogs);
             renderHeatmap(tacticalArchiveData.workLogs);
@@ -112,7 +39,7 @@
 
         function renderTacticalKPIs(allLogs, workLogs) {
             // 1. Total Combat Output: Sum actual duration_minutes directly from each row (combined standard work & special ops)
-            const totalWorkMinutes = workLogs.reduce((acc, l) => acc + (Number(l.duration_minutes) || 25), 0);
+            const totalWorkMinutes = workLogs.reduce((acc, l) => acc + sessionMinutes(l), 0);
             const totalHours = (totalWorkMinutes / 60).toFixed(1);
             const elHours = document.getElementById('stat-alltime-hours');
             const elSessions = document.getElementById('stat-alltime-sessions-count');
@@ -208,7 +135,7 @@
                         dateMap[key] = { count: 0, mins: 0, workCount: 0, specialCount: 0, specialMins: 0, workMins: 0 };
                     }
                     const isSpecial = typeof isCustomPhase === 'function' && isCustomPhase(l.phase);
-                    const dur = Number(l.duration_minutes) || 25;
+                    const dur = sessionMinutes(l);
                     dateMap[key].count++;
                     dateMap[key].mins += dur;
                     if (isSpecial) {
@@ -232,7 +159,7 @@
 
             const columns = [];
             let col = [];
-            const startDayOfWeek = dayList[0].getDay();
+            const startDayOfWeek = getDhakaDayOfWeek(dayList[0]); // Dhaka weekday, not browser-local
             for (let p = 0; p < startDayOfWeek; p++) {
                 col.push(null);
             }
@@ -593,7 +520,7 @@
                         dateMap[key] = { count: 0, mins: 0, workCount: 0, specialCount: 0, specialMins: 0, workMins: 0 };
                     }
                     const isSpecial = typeof isCustomPhase === 'function' && isCustomPhase(l.phase);
-                    const dur = Number(l.duration_minutes) || 25;
+                    const dur = sessionMinutes(l);
                     dateMap[key].count++;
                     dateMap[key].mins += dur;
                     if (isSpecial) {
@@ -1385,7 +1312,7 @@
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="5" class="py-6 text-center text-zinc-500 font-mono text-xs">
-                            NO SESSIONS RECORDED YET. ENGAGE THE HUD TO RECORD MISSIONS!
+                            NO SESSIONS YET. PRESS YELLOW ON YOUR ESP32 TO START ONE.
                         </td>
                     </tr>
                 `;
@@ -1395,29 +1322,24 @@
             tbody.innerHTML = pageItems.map(item => {
                 const isCustom = typeof isCustomPhase === 'function' && isCustomPhase(item.phase);
                 const isWork = item.phase === 'WORK';
-                const isLongBreak = item.phase === 'LONG_BREAK';
                 const dateObj = item.completed_at ? new Date(item.completed_at) : new Date();
                 const dateStr = dateObj.toLocaleDateString('en-US', { timeZone: 'Asia/Dhaka', month: 'short', day: 'numeric', year: 'numeric' });
                 const timeStr = dateObj.toLocaleTimeString('en-US', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' });
-                const dur = Number(item.duration_minutes) || (isWork || isCustom ? 25 : (isLongBreak ? 15 : 5));
+                const dur = sessionMinutes(item);
 
                 let badgeHtml = '';
                 let statusHtml = '';
                 let xpHtml = '';
                 if (isCustom) {
-                    badgeHtml = `<span class="bg-[#7C3AED] text-white font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="zap" class="w-3 h-3 text-[#FACC15]"></i> SPECIAL OPS</span>`;
+                    badgeHtml = `<span class="bg-[#7C3AED] text-white font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="zap" class="w-3 h-3 text-[#FACC15]"></i> SPECIAL</span>`;
                     statusHtml = `<span class="text-purple-700 font-mono font-bold text-xs inline-flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> CONQUERED</span>`;
                     xpHtml = `<span class="text-amber-600 font-mono font-black text-xs">+${dur * 10} XP</span>`;
                 } else if (isWork) {
-                    badgeHtml = `<span class="bg-[#E11D48] text-white font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="swords" class="w-3 h-3"></i> COMBAT</span>`;
+                    badgeHtml = `<span class="bg-[#E11D48] text-white font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="swords" class="w-3 h-3"></i> WORK</span>`;
                     statusHtml = `<span class="text-emerald-700 font-mono font-bold text-xs inline-flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> CONQUERED</span>`;
                     xpHtml = `<span class="text-amber-600 font-mono font-black text-xs">+${dur * 10} XP</span>`;
-                } else if (isLongBreak) {
-                    badgeHtml = `<span class="bg-[#FACC15] text-black font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="award" class="w-3 h-3"></i> SHAWARMA</span>`;
-                    statusHtml = `<span class="text-amber-700 font-mono font-bold text-xs inline-flex items-center gap-1"><i data-lucide="check" class="w-3.5 h-3.5"></i> REPLENISHED</span>`;
-                    xpHtml = `<span class="text-cyan-600 font-mono font-black text-xs">+${dur * 5} XP</span>`;
                 } else {
-                    badgeHtml = `<span class="bg-[#06B6D4] text-black font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="coffee" class="w-3 h-3"></i> RECHARGE</span>`;
+                    badgeHtml = `<span class="bg-[#06B6D4] text-black font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="coffee" class="w-3 h-3"></i> BREAK</span>`;
                     statusHtml = `<span class="text-cyan-700 font-mono font-bold text-xs inline-flex items-center gap-1"><i data-lucide="check" class="w-3.5 h-3.5"></i> REPLENISHED</span>`;
                     xpHtml = `<span class="text-cyan-600 font-mono font-black text-xs">+${dur * 5} XP</span>`;
                 }
@@ -1459,22 +1381,19 @@
                 AudioEngine.repulsorZap();
             }
 
-            // Calculate this week's metrics (past 7 days in Asia/Dhaka)
+            // This week = the last 7 Dhaka calendar days, today included
             const now = new Date();
-            const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-            
-            // Format date range (e.g. OCT 25 — NOV 01)
-            const startStr = sevenDaysAgo.toLocaleDateString('en-US', { timeZone: 'Asia/Dhaka', month: 'short', day: 'numeric' }).toUpperCase();
-            const endStr = now.toLocaleDateString('en-US', { timeZone: 'Asia/Dhaka', month: 'short', day: 'numeric' }).toUpperCase();
-            const rangeText = `${startStr} — ${endStr}`;
+            const weekKeys = lastDhakaDateKeys(7);
+            const weekKeySet = new Set(weekKeys);
+            const fmtKey = (k) => new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).toUpperCase();
+            const rangeText = `${fmtKey(weekKeys[0])} — ${fmtKey(weekKeys[6])}`;
+            const inWeek = (l) => l.completed_at && weekKeySet.has(getDhakaDateKey(l.completed_at));
 
-            const weekLogs = (tacticalArchiveData.workLogs || []).filter(l => {
-                if (!l.completed_at) return false;
-                return new Date(l.completed_at).getTime() >= sevenDaysAgo.getTime();
-            });
+            const weekLogs = (tacticalArchiveData.workLogs || []).filter(inWeek);
+            const weekAllLogs = (tacticalArchiveData.allLogs || []).filter(inWeek);
 
             // 1. Total Combat Output this week
-            const totalWeekMinutes = weekLogs.reduce((acc, l) => acc + (Number(l.duration_minutes) || 25), 0);
+            const totalWeekMinutes = weekLogs.reduce((acc, l) => acc + sessionMinutes(l), 0);
             const totalWeekHours = (totalWeekMinutes / 60).toFixed(1);
             const totalOps = weekLogs.length;
 
@@ -1484,7 +1403,7 @@
             weekLogs.forEach(l => {
                 const key = typeof getDhakaDateKey === 'function' ? getDhakaDateKey(l.completed_at) : new Date(l.completed_at).toLocaleDateString('en-CA');
                 if (!key) return;
-                const dur = Number(l.duration_minutes) || 25;
+                const dur = sessionMinutes(l);
                 dayMinsMap[key] = (dayMinsMap[key] || 0) + dur;
                 dayOpsMap[key] = (dayOpsMap[key] || 0) + 1;
             });
@@ -1506,15 +1425,14 @@
                 topDayDetail = `${topDayMins} MINS (${dayOpsMap[topDayKey] || 0} OPS)`;
             }
 
-            // 3. Longest Active Streak during this week
-            const activeDates = Object.keys(dayMinsMap).sort();
-            const streakDays = activeDates.length;
+            // 3. Active days this week (max 7)
+            const streakDays = Object.keys(dayMinsMap).length;
 
-            // 4. Total XP Earned & Rank status
-            const totalXP = totalWeekMinutes * 10;
+            // 4. XP earned this week (focus +10/min, breaks +5/min)
+            const totalXP = weekAllLogs.reduce((acc, l) => acc + sessionXP(l), 0);
             let currentRankName = "RANK 1 AGENT";
             if (typeof window.SHIELD_RANKS !== 'undefined' && window.SHIELD_RANKS) {
-                const globalXP = window.latestTotalXP || totalXP;
+                const globalXP = Number.isFinite(window.latestTotalXP) ? window.latestTotalXP : totalXP;
                 let foundRank = window.SHIELD_RANKS[0];
                 for (let r of window.SHIELD_RANKS) {
                     if (globalXP >= r.minXP) foundRank = r;

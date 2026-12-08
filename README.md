@@ -47,6 +47,25 @@ A playful, comic pop-art **Avengers-themed** web dashboard companion built for a
 
 ---
 
+## 📁 Project Structure
+
+```
+web_POmo/
+├── index.html, favicon.svg     # Web dashboard (served from repo root)
+├── css/style.css
+├── js/                         # Dashboard scripts (config, timer, hardware, analytics, ...)
+├── espcode/
+│   └── esp32_pomodoro/         # Arduino sketch (folder name must match the .ino)
+│       ├── esp32_pomodoro.ino
+│       ├── secrets.example.h   # Template — copy to secrets.h and fill in
+│       └── secrets.h           # Your WiFi/Supabase credentials (gitignored)
+└── .github/workflows/keep-alive.yml
+```
+
+**Flashing the ESP32:** open `espcode/esp32_pomodoro/esp32_pomodoro.ino` in the Arduino IDE. On a fresh clone, first copy `secrets.example.h` to `secrets.h` and fill in your values.
+
+---
+
 ## 🗄️ Database Schema (Supabase)
 
 - **`device_state` (Row `id = 1`)**:

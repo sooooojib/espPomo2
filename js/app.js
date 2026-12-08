@@ -24,8 +24,7 @@
         renderTacticalMissions();
         fetchInitialState();
         subscribeToRealtime();
-        updateTacticalDebrief();
-        loadAnalytics();
+        loadAnalytics(); // also refreshes the tactical debrief
         loadTacticalStats();
 
         if (window.lucide) lucide.createIcons();

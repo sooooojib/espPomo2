@@ -5,7 +5,7 @@
             ctx: null,
             masterGain: null,
             noiseBuffer: null,
-            muted: localStorage.getItem('avengers_muted') === 'true',
+            muted: safeStorageGet('avengers_muted') === 'true',
 
             init() {
                 if (!this.ctx) {
@@ -598,7 +598,7 @@
 
             toggleMute() {
                 this.muted = !this.muted;
-                localStorage.setItem('avengers_muted', this.muted);
+                safeStorageSet('avengers_muted', String(this.muted));
                 this.updateUI();
                 if (!this.muted) {
                     this.playTone(880, 'triangle', 0.1, 0, 0.5);

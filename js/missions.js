@@ -145,114 +145,55 @@
             if (window.lucide) lucide.createIcons();
         }
 
-        async function updateTacticalDebrief() {
+        // Pass already-fetched logs to avoid a second round trip.
+        async function updateTacticalDebrief(prefetchedLogs) {
             try {
-                let allLogs = null;
-                if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-                    const { data, error } = await supabaseClient
-                        .from('session_logs')
-                        .select('*')
-                        .order('completed_at', { ascending: false });
+                const allLogs = Array.isArray(prefetchedLogs) ? prefetchedLogs : await fetchAllSessionLogs();
 
-                    if (!error && data && data.length > 0) {
-                        allLogs = data;
-                        if (typeof tacticalArchiveData !== 'undefined') {
-                            tacticalArchiveData.allLogs = data;
-                            tacticalArchiveData.workLogs = data.filter(l => l.phase === 'WORK' || (typeof isCustomPhase === 'function' && isCustomPhase(l.phase)));
-                        }
-                    }
+                if (typeof tacticalArchiveData !== 'undefined') {
+                    tacticalArchiveData.allLogs = allLogs;
+                    tacticalArchiveData.workLogs = allLogs.filter(l => isFocusPhase(l.phase));
                 }
 
-                // If Supabase has no logs or query failed, fallback to tacticalArchiveData or showcase logs
-                if (!allLogs || allLogs.length === 0) {
-                    if (typeof tacticalArchiveData !== 'undefined' && tacticalArchiveData.allLogs && tacticalArchiveData.allLogs.length > 0) {
-                        allLogs = tacticalArchiveData.allLogs;
-                    }
-                }
+                // Today in Asia/Dhaka (UTC+6)
+                const logs = allLogs.filter(l => isLocalToday(l.completed_at || l.created_at || l.timestamp));
+                const todayFocusLogs = logs.filter(l => isFocusPhase(l.phase));
 
-                if (allLogs && allLogs.length > 0) {
-                    // Filter logs by completed_at occurring today in Asia/Dhaka (UTC+6):
-                    const logs = allLogs.filter(l => isLocalToday(l.completed_at || l.created_at || l.timestamp));
-                    const todayLogs = logs.filter(l => l.phase === 'WORK' || (typeof isCustomPhase === 'function' && isCustomPhase(l.phase)));
+                // Wave slots strictly tied to regular Pomodoros
+                const totalStandardWork = logs.filter(l => l.phase === 'WORK').length;
+                const fullOperations = Math.floor(totalStandardWork / 4);
 
-                    const workLogs = logs.filter(l => l.phase === 'WORK');
-                    const customLogs = logs.filter(l => typeof isCustomPhase === 'function' && isCustomPhase(l.phase));
-
-                    // Wave slots strictly tied to regular Pomodoros:
-                    const totalStandardWork = workLogs.length;
-                    const fullOperations = Math.floor(totalStandardWork / 4);
-                    const currentWaveProgress = totalStandardWork % 4;
-                    const currentWave = fullOperations + 1;
-
-                    // 1. Sum Actual duration_minutes directly from each row rather than multiplying by fixed numbers
-                    const totalFocusMinutes = todayLogs.reduce((acc, l) => acc + (Number(l.duration_minutes) || 0), 0);
-
-                    const totalSingleSessions = todayLogs.length;
-
-                    tacticalDebriefState.totalSingleSessions = totalSingleSessions;
-                    tacticalDebriefState.totalFocusMinutes = totalFocusMinutes;
-                    tacticalDebriefState.fullOperations = fullOperations;
-                    tacticalDebriefState.currentWaveProgress = currentWaveProgress;
-                    tacticalDebriefState.currentWave = currentWave;
-
-                    renderTacticalMissions();
-                    return;
-                }
+                tacticalDebriefState.totalSingleSessions = todayFocusLogs.length;
+                tacticalDebriefState.totalFocusMinutes = todayFocusLogs.reduce((acc, l) => acc + sessionMinutes(l), 0);
+                tacticalDebriefState.fullOperations = fullOperations;
+                tacticalDebriefState.currentWaveProgress = totalStandardWork % 4;
+                tacticalDebriefState.currentWave = fullOperations + 1;
             } catch (err) {
-                console.warn("updateTacticalDebrief query error:", err);
+                console.warn("updateTacticalDebrief error:", err);
             }
             renderTacticalMissions();
         }
 
         async function loadAnalytics() {
             try {
-                let logs = null;
-                if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-                    const { data, error } = await supabaseClient
-                        .from('session_logs')
-                        .select('*')
-                        .order('completed_at', { ascending: false });
-                    if (!error && data && data.length > 0) {
-                        logs = data;
-                    }
-                }
+                const logs = await fetchAllSessionLogs();
 
-                if (!logs || logs.length === 0) {
-                    if (typeof tacticalArchiveData !== 'undefined' && tacticalArchiveData.allLogs && tacticalArchiveData.allLogs.length > 0) {
-                        logs = tacticalArchiveData.allLogs;
-                    }
-                }
-
-                if (!logs || logs.length === 0) {
-                    logs = [
-                        { phase: 'WORK', duration_minutes: 25, completed_at: new Date(Date.now() - 12 * 60 * 1000).toISOString() },
-                        { phase: 'SHORT_BREAK', duration_minutes: 5, completed_at: new Date(Date.now() - 40 * 60 * 1000).toISOString() },
-                        { phase: 'WORK', duration_minutes: 25, completed_at: new Date(Date.now() - 70 * 60 * 1000).toISOString() },
-                        { phase: 'WORK', duration_minutes: 25, completed_at: new Date(Date.now() - 100 * 60 * 1000).toISOString() }
-                    ];
-                }
-
-                let allTimeFocusMinutes = 0;
+                let allTimeXP = 0;
                 let todayWorkCount = 0;
                 let todayBreakCount = 0;
                 let todayFocusMinutes = 0;
 
                 logs.forEach(session => {
-                    const isFocus = session.phase === 'WORK' || (typeof isCustomPhase === 'function' && isCustomPhase(session.phase));
-                    const dur = Number(session.duration_minutes) || (isFocus ? 25 : (session.phase === 'LONG_BREAK' ? 15 : 5));
-                    const ts = session.completed_at || session.created_at || session.timestamp;
-                    const isToday = isLocalToday(ts);
+                    const isFocus = isFocusPhase(session.phase);
+                    const isToday = isLocalToday(session.completed_at || session.created_at || session.timestamp);
 
+                    allTimeXP += sessionXP(session);
+                    if (!isToday) return;
                     if (isFocus) {
-                        allTimeFocusMinutes += dur;
-                        if (isToday) {
-                            todayWorkCount++;
-                            todayFocusMinutes += dur;
-                        }
-                    } else {
-                        if (isToday) {
-                            todayBreakCount++;
-                        }
+                        todayWorkCount++;
+                        todayFocusMinutes += sessionMinutes(session);
+                    } else if (isBreakPhase(session.phase)) {
+                        todayBreakCount++;
                     }
                 });
 
@@ -260,14 +201,13 @@
                 const smashedEl = document.getElementById('stat-smashed');
                 const breakCountEl = document.getElementById('stat-break-count');
 
-                // Strictly update HUD stat cards with today's values only
                 if (focusHoursEl) focusHoursEl.innerText = (todayFocusMinutes / 60).toFixed(1);
                 if (smashedEl) smashedEl.innerText = todayWorkCount;
                 if (breakCountEl) breakCountEl.innerText = todayBreakCount;
 
-                updateShieldClearance(allTimeFocusMinutes);
-                renderMissionDebriefs(logs.slice(0, 8));
-                await updateTacticalDebrief();
+                updateShieldClearance(allTimeXP);
+                renderMissionDebriefs(logs.slice(0, 8), logs.length);
+                await updateTacticalDebrief(logs);
 
             } catch (err) {
                 console.warn("Analytics load error:", err);
@@ -322,8 +262,9 @@
 
         window.SHIELD_RANKS = SHIELD_RANKS;
 
-        function updateShieldClearance(totalMinutes) {
-            const totalXP = Math.max(0, Math.round(totalMinutes * 10));
+        // totalXP = focus minutes x10 + break minutes x5 (see sessionXP in config.js)
+        function updateShieldClearance(totalXPInput) {
+            const totalXP = Math.max(0, Math.round(totalXPInput || 0));
             window.latestTotalXP = totalXP;
 
             let currentRank = SHIELD_RANKS[0];
@@ -510,18 +451,20 @@
         window.openShieldDossier = openShieldDossier;
         window.closeShieldDossier = closeShieldDossier;
 
-        function renderMissionDebriefs(logs) {
+        function renderMissionDebriefs(logs, totalCount) {
             const list = document.getElementById('session-log-list');
             const countTag = document.getElementById('log-count-tag');
             if (!list) return;
 
-            if (countTag) countTag.innerText = `${logs.length} RECORDED`;
+            const total = Number.isFinite(totalCount) ? totalCount : logs.length;
+            if (countTag) countTag.innerText = `${total} RECORDED`;
 
             if (logs.length === 0) {
                 list.innerHTML = `
-                    <div class="text-center text-zinc-600 text-xs font-medium font-body flex flex-col items-center gap-1.5 py-3">
+                    <div class="text-center text-zinc-600 text-xs font-bold font-mono uppercase tracking-wider flex flex-col items-center gap-1.5 py-6">
                         <i data-lucide="zap" class="w-5 h-5 text-[#FACC15]"></i>
-                        <span>Push the physical button on your ESP32-S3 to complete your first session!</span>
+                        <span>NO SESSIONS YET</span>
+                        <span class="text-[10px] text-zinc-500 normal-case font-medium">Press YELLOW on your ESP32 to start your first session.</span>
                     </div>
                 `;
                 if (window.lucide) lucide.createIcons();
@@ -529,34 +472,27 @@
             }
 
             list.innerHTML = logs.map(session => {
-                const isCustom = typeof isCustomPhase === 'function' && isCustomPhase(session.phase);
+                const isCustom = isCustomPhase(session.phase);
                 const isWork = session.phase === 'WORK';
-                const isLong = session.phase === 'LONG_BREAK';
-                const timeStr = session.completed_at
-                    ? new Date(session.completed_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' })
+                const ts = session.completed_at ? new Date(session.completed_at) : null;
+                const timeStr = ts && !isNaN(ts.getTime())
+                    ? ts.toLocaleString('en-US', { timeZone: TARGET_TIMEZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
                     : 'Recent';
-                const dur = Number(session.duration_minutes) || (isWork || isCustom ? 25 : (isLong ? 15 : 5));
+                const dur = sessionMinutes(session);
+                const xpGain = `+${sessionXP(session)} XP`;
 
                 let iconName = 'coffee';
                 let badgeBg = 'bg-[#06B6D4] text-black';
-                let xpGain = `+${dur * 5} XP`;
-                let phaseLabel = session.phase === 'SHORT_BREAK' ? 'BREAK' : session.phase;
+                let phaseLabel = phaseDisplayName(session.phase);
 
                 if (isCustom) {
                     iconName = 'zap';
                     badgeBg = 'bg-[#7C3AED] text-white';
-                    xpGain = `+${dur * 10} XP`;
-                    phaseLabel = 'SPECIAL OPS';
+                    phaseLabel = 'SPECIAL';
                 } else if (isWork) {
                     iconName = 'swords';
                     badgeBg = 'bg-[#E11D48] text-white';
-                    xpGain = `+${dur * 10} XP`;
-                    phaseLabel = 'COMBAT';
-                } else if (isLong) {
-                    iconName = 'award';
-                    badgeBg = 'bg-[#FACC15] text-black';
-                    xpGain = `+${dur * 5} XP`;
-                    phaseLabel = 'LONG BREAK';
+                    phaseLabel = 'WORK';
                 }
 
                 return `
@@ -568,17 +504,17 @@
                             <div>
                                 <div class="flex items-center gap-1.5">
                                     <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border border-black ${badgeBg}">
-                                        ${phaseLabel}
+                                        ${escapeHtml(phaseLabel)}
                                     </span>
                                     <span class="text-xs font-bold text-zinc-800 font-comic tracking-wide">
-                                        ${dur} MINS
+                                        ${escapeHtml(dur)} MINS
                                     </span>
                                 </div>
-                                <span class="text-[10px] font-mono text-zinc-500">${timeStr}</span>
+                                <span class="text-[10px] font-mono text-zinc-500">${escapeHtml(timeStr)}</span>
                             </div>
                         </div>
                         <span class="font-mono text-xs font-bold ${isCustom ? 'text-purple-700 bg-purple-100' : isWork ? 'text-emerald-700 bg-emerald-100' : 'text-cyan-700 bg-cyan-100'} border border-black px-2 py-0.5 rounded shadow-none">
-                            ${xpGain}
+                            ${escapeHtml(xpGain)}
                         </span>
                     </div>
                 `;
@@ -586,4 +522,3 @@
 
             if (window.lucide) lucide.createIcons();
         }
-

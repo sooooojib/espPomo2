@@ -70,6 +70,7 @@
         function applyState(data) {
             const prevRunning = isRunning;
             const prevPhase = currentPhase;
+            const hadLoaded = !isFirstLoad;
 
             // 1. Remove Hardcoded Durations: Always use device_state.total_phase_seconds as the source of truth
             totalSeconds = (Number.isInteger(data.total_phase_seconds) && data.total_phase_seconds > 0)
@@ -81,30 +82,30 @@
             isRunning = !!data.is_running;
             pomodoroCount = data.pomodoro_count || 0;
 
+            // Device stops in the same phase with 0s left when a session finishes.
+            const isDone = !isRunning && localSeconds === 0;
+
             if (!isFirstLoad) {
+                // The session_logs INSERT handler (hardware.js) is the single celebration
+                // for a finished session, so nothing here plays a fanfare.
                 if (!prevRunning && isRunning) {
                     AudioEngine.repulsorZap();
-                    showToast("HARDWARE TRIGGER: MISSION STARTED!", "start");
-                } else if (prevRunning && !isRunning) {
+                    showToast(prevPhase !== currentPhase
+                        ? `${phaseDisplayName(currentPhase)} STARTED!`
+                        : "HARDWARE TRIGGER: MISSION STARTED!", "start");
+                } else if (prevRunning && !isRunning && !isDone) {
                     AudioEngine.shieldClang();
                     showToast("HARDWARE TRIGGER: PAUSED", "pause");
-                }
-
-                if (prevPhase !== currentPhase) {
-                    AudioEngine.fanfare();
-                    triggerSuperpower(currentHeroKey);
-                    showToast(`PHASE SHIFTED TO ${currentPhase}!`, "phase");
-                    loadAnalytics();
-                    loadTacticalStats();
+                } else if (prevPhase !== currentPhase) {
+                    showToast(`NOW: ${phaseDisplayName(currentPhase)}`, "phase");
                 }
             }
             isFirstLoad = false;
 
             timerDisplay.innerText = formatTime(localSeconds);
 
-            const isCustom = typeof isCustomPhase === 'function' && isCustomPhase(currentPhase);
-            // Dynamic Phase Labels: Live configured duration in minutes matching OLED screen (Math.round(total_phase_seconds / 60))
-            const phaseMins = Math.round(totalSeconds / 60) || Math.round(localSeconds / 60) || (currentPhase === 'SHORT_BREAK' ? 5 : currentPhase === 'LONG_BREAK' ? 15 : 25);
+            const isCustom = isCustomPhase(currentPhase);
+            const phaseMins = Math.round(totalSeconds / 60) || (DEFAULT_PHASE_MINUTES[currentPhase] || 25);
 
             if (isCustom) {
                 if (phaseTitle) phaseTitle.innerText = `SPECIAL ${phaseMins}M`;
@@ -115,9 +116,11 @@
                 progressBar.className = "h-full bg-[#7C3AED] rounded-full transition-all duration-500 ease-out";
                 progressPercent.className = "text-[#7C3AED] font-mono font-bold";
                 hudModeText.innerHTML = `<span class="w-2 h-2 rounded-full bg-purple-500 animate-ping inline-block"></span> <span>SPECIAL ${phaseMins}M • FOCUS SPRINT</span>`;
-                hardwareInstructionText.innerText = "SPECIAL OPS IN PROGRESS! PRESS DESK BUTTON OR PAUSE ON HUD.";
+                hardwareInstructionText.innerText = isDone
+                    ? "SPECIAL COMPLETE! PRESS YELLOW TO FINISH."
+                    : "YELLOW: START / PAUSE · KNOB CLICK: RESET";
             } else if (currentPhase === "WORK") {
-                if (phaseTitle) phaseTitle.innerText = "COMBAT PROTOCOL";
+                if (phaseTitle) phaseTitle.innerText = `WORK ${Math.min(pomodoroCount + 1, 4)}/4 · ${phaseMins}M`;
                 if (phaseIconBox) {
                     phaseIconBox.className = "w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#EF4444] border-2 border-black flex items-center justify-center text-white shadow-none";
                     phaseIconBox.innerHTML = `<i data-lucide="swords" class="w-5 h-5"></i>`;
@@ -125,9 +128,11 @@
                 progressBar.className = "h-full bg-[#E11D48] rounded-full transition-all duration-500 ease-out";
                 progressPercent.className = "text-[#E11D48] font-mono font-bold";
                 hudModeText.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-500 animate-ping inline-block"></span> <span>COMBAT FOCUS SPRINT (${phaseMins} MINS)</span>`;
-                hardwareInstructionText.innerText = isRunning ? "FOCUS IN PROGRESS! CLICK PAUSE OR SWITCH OPERATOR." : "CLICK START OR ASSEMBLE TO SIMULATE COMBAT PROTOCOL!";
-            } else if (currentPhase === "SHORT_BREAK") {
-                // OLED matching: "BREAK 10M", "BREAK 5M", etc.
+                hardwareInstructionText.innerText = isDone
+                    ? "WORK COMPLETE! PRESS YELLOW TO START YOUR BREAK."
+                    : "YELLOW: START / PAUSE · KNOB: +5 MIN (25–90)";
+            } else {
+                // One BREAK name for both short and long breaks (matches the OLED)
                 if (phaseTitle) phaseTitle.innerText = `BREAK ${phaseMins}M`;
                 if (phaseIconBox) {
                     phaseIconBox.className = "w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#06B6D4] border-2 border-black flex items-center justify-center text-black shadow-none";
@@ -136,21 +141,15 @@
                 progressBar.className = "h-full bg-[#06B6D4] rounded-full transition-all duration-500 ease-out";
                 progressPercent.className = "text-[#06B6D4] font-mono font-bold";
                 hudModeText.innerHTML = `<span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping inline-block"></span> <span>BREAK ${phaseMins}M • SERUM RECOVERY</span>`;
-                hardwareInstructionText.innerText = `TAKE A BREATHER! ${phaseMins} MIN RECOVERY (±5M VIA HARDWARE RESET).`;
-            } else {
-                // OLED matching: "LONG BREAK 20M", "LONG BREAK 15M", etc.
-                if (phaseTitle) phaseTitle.innerText = `LONG BREAK ${phaseMins}M`;
-                if (phaseIconBox) {
-                    phaseIconBox.className = "w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#FACC15] border-2 border-black flex items-center justify-center text-black shadow-none";
-                    phaseIconBox.innerHTML = `<i data-lucide="award" class="w-5 h-5"></i>`;
-                }
-                progressBar.className = "h-full bg-[#FACC15] rounded-full transition-all duration-500 ease-out";
-                progressPercent.className = "text-black font-mono font-bold";
-                hudModeText.innerHTML = `<span class="w-2 h-2 rounded-full bg-yellow-400 animate-ping inline-block"></span> <span>LONG BREAK ${phaseMins}M • SHAWARMA PARTY</span>`;
-                hardwareInstructionText.innerText = `INFINITY CYCLE ACHIEVED! ${phaseMins} MIN REST (±5M VIA HARDWARE RESET).`;
+                hardwareInstructionText.innerText = isDone
+                    ? "BREAK OVER! PRESS YELLOW TO START WORK."
+                    : "KNOB: ±5 MIN · KNOB CLICK: SKIP BREAK";
             }
 
-            if (isRunning) {
+            if (isDone) {
+                statusBadge.innerText = "COMPLETE — PRESS YELLOW";
+                statusBadge.className = "hud-badge bg-[#10B981] text-black";
+            } else if (isRunning) {
                 statusBadge.innerText = "MISSION ACTIVE";
                 statusBadge.className = "hud-badge bg-emerald-400 text-black";
             } else {
@@ -158,8 +157,14 @@
                 statusBadge.className = "hud-badge bg-[#FACC15] text-black";
             }
 
+            if (prevPhase !== currentPhase && hadLoaded) {
+                loadAnalytics();
+                loadTacticalStats();
+            }
+
             renderInfinityGauntlet(pomodoroCount, currentPhase);
             updateProgress();
+            updateEndsAt();
             renderHero(currentPhase, isRunning);
 
             if (typeof hardwareState !== 'undefined') {
@@ -201,6 +206,21 @@
             progressPercent.innerText = `${pct}%`;
         }
 
+        // "ENDS AT h:mm AM" while running; blank otherwise
+        function updateEndsAt() {
+            const el = document.getElementById('timer-ends-at');
+            if (!el) return;
+            if (isRunning && localSeconds > 0) {
+                const end = new Date(Date.now() + localSeconds * 1000);
+                const t = end.toLocaleTimeString('en-US', { timeZone: TARGET_TIMEZONE, hour: 'numeric', minute: '2-digit' });
+                el.innerText = `ENDS AT ${t}`;
+            } else if (!isRunning && localSeconds === 0) {
+                el.innerText = 'SESSION COMPLETE';
+            } else {
+                el.innerText = 'PAUSED';
+            }
+        }
+
         function startLocalTicker() {
             if (localTimerInterval) clearInterval(localTimerInterval);
 
@@ -210,6 +230,7 @@
                         localSeconds--;
                         timerDisplay.innerText = formatTime(localSeconds);
                         updateProgress();
+                        updateEndsAt();
 
                         if (localSeconds <= 5 && localSeconds > 0) {
                             if (AudioEngine.countdownTick) {
@@ -217,25 +238,10 @@
                             }
                         }
                     } else {
+                        // Reached 0 locally: wait for the device's state/log events,
+                        // which drive the DONE state and the single celebration.
                         clearInterval(localTimerInterval);
                         localTimerInterval = null;
-                        AudioEngine.fanfare();
-                        triggerSuperpower(currentHeroKey);
-                        const finishedMins = Math.round(totalSeconds / 60);
-                        if (typeof isCustomPhase === 'function' && isCustomPhase(currentPhase)) {
-                            const earnedXp = finishedMins * 10;
-                            showToast(`SPECIAL OPS COMPLETE: +${earnedXp} XP! (${finishedMins}M)`, "done");
-                        } else if (currentPhase === 'WORK') {
-                            const earnedXp = finishedMins * 10;
-                            showToast(`MISSION COMPLETE: +${earnedXp} XP!`, "done");
-                        } else {
-                            showToast(`RECHARGE COMPLETE: ${finishedMins}M REST LOGGED!`, "done");
-                        }
-                        loadAnalytics();
-                        loadTacticalStats();
-                        if (typeof updateTacticalDebrief === 'function') {
-                            updateTacticalDebrief();
-                        }
                     }
                 }, 1000);
             }
