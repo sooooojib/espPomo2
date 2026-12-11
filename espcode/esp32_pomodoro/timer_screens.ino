@@ -1,30 +1,26 @@
 // ======================================================
 // TIMER SCREENS  -  WORK / BREAK / SPECIAL
 //
-// Every timer screen shares one top bar:   <MODE>    <clock>    <STATUS>
-//   MODE   = "WORK 3/4", "BREAK" or "SPECIAL"
-//   STATUS = RUN, HOLD, DONE, SET, or "?" while asking to confirm
+// Every timer screen shares one top bar:   <MODE>              <clock>
+//   MODE  = "WORK 3/4", "BREAK" or "SPECIAL"
+//   clock = small 12h time, top-right ("--:--" until NTP sync)
+// Run/pause is shown by the LED, so the bar has no RUN/HOLD word.
 // Short (5 min) and long (15 min) breaks both show as "BREAK".
 // The bottom line always says what is happening or what to press.
 // ======================================================
 
 // t == nullptr when the clock has not synced yet (shows "--:--")
-void drawTopBar(const char *left, const char *right, const struct tm *t) {
+void drawTopBar(const char *left, const struct tm *t) {
   display.setTextSize(1);
   display.setCursor(3, 1);
   display.print(left);
-  int leftEnd = 3 + (int)strlen(left) * 6;
-  int rightStart = 125 - ((int)strlen(right) * 6 - 1);
-  printRight(right, 125, 1, 1);
 
   char clk[8];
   if (t)
     snprintf(clk, sizeof(clk), "%d:%02d", to12h(t->tm_hour), t->tm_min);
   else
     snprintf(clk, sizeof(clk), "--:--");
-  int clkW = (int)strlen(clk) * 6 - 1;
-  display.setCursor((leftEnd + rightStart) / 2 - clkW / 2, 1);
-  display.print(clk);
+  printRight(clk, 125, 1, 1);
 
   display.drawFastHLine(3, 10, 123, SH110X_WHITE);
 }
@@ -74,20 +70,20 @@ void renderPomodoroScreen(const struct tm *t) {
     snprintf(label, sizeof(label), "WORK %u/4", cycle);
 
   if (isConfirmingReset) {
-    drawTopBar(label, "?", t);
+    drawTopBar(label, t);
     drawCenterBox(isBreak ? "SKIP THIS BREAK?" : "RESET THIS WORK?",
                   isBreak ? "SKIP" : "RESET");
     drawCentered("KNOB:YES    YEL:NO", 55, 1);
     return;
   }
   if (isAlarming) {
-    drawTopBar(label, "DONE", t);
+    drawTopBar(label, t);
     drawCenterBox(isBreak ? "BREAK OVER" : "WORK COMPLETE", "DONE!");
     drawCentered(isBreak ? "YEL: START WORK" : "YEL: START BREAK", 55, 1);
     return;
   }
 
-  drawTopBar(label, isRunning ? "RUN" : "HOLD", t);
+  drawTopBar(label, t);
   snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)(remainingSeconds / 60),
            (unsigned)(remainingSeconds % 60));
   drawCentered(buf, 14, 4);
@@ -124,7 +120,7 @@ void renderPomodoroScreen(const struct tm *t) {
 void renderSpecialScreen(const struct tm *t) {
   char buf[28];
   if (isSpecialSetting) {
-    drawTopBar("SPECIAL", "SET", t);
+    drawTopBar("SPECIAL", t);
     snprintf(buf, sizeof(buf), "%02u:00", (unsigned)specialMinutes);
     drawCentered(buf, 14, 4);
     display.setTextSize(1);
@@ -135,19 +131,19 @@ void renderSpecialScreen(const struct tm *t) {
 
   snprintf(buf, sizeof(buf), "SPECIAL %uM", (unsigned)specialMinutes);
   if (isConfirmingReset) {
-    drawTopBar("SPECIAL", "?", t);
+    drawTopBar("SPECIAL", t);
     drawCenterBox("RESET SPECIAL?", "RESET");
     drawCentered("KNOB:YES    YEL:NO", 55, 1);
     return;
   }
   if (isAlarming) {
-    drawTopBar("SPECIAL", "DONE", t);
+    drawTopBar("SPECIAL", t);
     drawCenterBox(buf, "DONE!");
     drawCentered("YEL: FINISH", 55, 1);
     return;
   }
 
-  drawTopBar("SPECIAL", isRunning ? "RUN" : "HOLD", t);
+  drawTopBar("SPECIAL", t);
   snprintf(buf, sizeof(buf), "%02u:%02u",
            (unsigned)(specialRemainingSeconds / 60),
            (unsigned)(specialRemainingSeconds % 60));

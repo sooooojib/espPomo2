@@ -201,33 +201,63 @@ void applyBurnInShift() {
 //   WED 09 DEC <- size-2 date, centred
 // ------------------------------------------------------
 void faceBig(const struct tm &t) {
-  char hh[3], mm[3], ss[3], buf[16];
+  char hh[3], mm[3], ss[3];
   snprintf(hh, sizeof(hh), "%02d", to12h(t.tm_hour));
   snprintf(mm, sizeof(mm), "%02d", t.tm_min);
   snprintf(ss, sizeof(ss), "%02d", t.tm_sec);
 
-  // Digits: glyphs are 20x28px inside a 24px cell, rows y=4..31
-  display.setTextSize(4);
-  display.setCursor(1, 4);
+  // Digits: size 4 wide x 5 tall -> glyphs 20x35px, rows y=1..35
+  display.setTextSize(4, 5);
+  display.setCursor(1, 1);
   display.print(hh); // x 1..44
-  display.fillRect(48, 10, 4, 4, W); // colon
+  display.fillRect(48, 10, 4, 4, W); // colon, centered on the digits
   display.fillRect(48, 22, 4, 4, W);
-  display.setCursor(55, 4);
+  display.setCursor(55, 1);
   display.print(mm); // x 55..98
 
   // AM/PM on top, seconds (size 2) bottom-aligned with the digits
   display.setTextSize(1);
-  display.setCursor(105, 4);
+  display.setCursor(105, 1);
   display.print(amPm(t.tm_hour));
   display.setTextSize(2);
-  display.setCursor(103, 18);
-  display.print(ss); // x 103..124, y 18..31
+  display.setCursor(103, 22);
+  display.print(ss); // x 103..124, y 22..35
 
-  display.drawFastHLine(1, 37, 125, W);
+  display.drawFastHLine(1, 39, 125, W);
 
-  snprintf(buf, sizeof(buf), "%s %02d %s", DAY_SHORT[t.tm_wday], t.tm_mday,
-           MONTH_SHORT[t.tm_mon]);
-  drawCentered(buf, 44, 2); // y 44..57
+  // Date: blocky like size 2 but 12px tall (rows y=46..57),
+  // spread across the width: day left, date centered, month right.
+  char num[4];
+  snprintf(num, sizeof(num), "%02d", t.tm_mday);
+  const char *day = DAY_SHORT[t.tm_wday], *mon = MONTH_SHORT[t.tm_mon];
+  drawDateText(day, 2, 46);
+  drawDateText(num, 64 - dateTextWidth(num) / 2, 46);
+  drawDateText(mon, 126 - dateTextWidth(mon), 46);
+}
+
+// Built-in 5x7 font drawn 2px wide and 12px tall (row heights below),
+// a little smaller than setTextSize(2) (14px) with the same blocky look.
+static const uint8_t DATE_ROW_H[7] = {2, 1, 2, 2, 1, 2, 2};
+#define DATE_CHAR_ADV 12 // 10px glyph + 2px gap, same as size 2
+
+int dateTextWidth(const char *s) {
+  int n = strlen(s);
+  return n ? n * DATE_CHAR_ADV - 2 : 0;
+}
+
+void drawDateText(const char *s, int x, int y) {
+  static GFXcanvas1 glyph(6, 8); // one size-1 char, read back pixel by pixel
+  for (; *s; s++, x += DATE_CHAR_ADV) {
+    glyph.fillScreen(0);
+    glyph.drawChar(0, 0, *s, 1, 0, 1);
+    int py = y;
+    for (int r = 0; r < 7; r++) {
+      for (int c = 0; c < 5; c++)
+        if (glyph.getPixel(c, r))
+          display.fillRect(x + c * 2, py, 2, DATE_ROW_H[r], W);
+      py += DATE_ROW_H[r];
+    }
+  }
 }
 
 // ------------------------------------------------------
