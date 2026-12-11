@@ -21,9 +21,10 @@
             pageSize: 10
         };
 
-        async function loadTacticalStats() {
-            // Real data only (no demo fallback); empty list renders empty states
-            const allLogs = await fetchAllSessionLogs();
+        // prefetchedLogs: pass rows already fetched to skip a second request.
+        // Real data only (no demo fallback); empty list renders empty states.
+        async function loadTacticalStats(prefetchedLogs) {
+            const allLogs = Array.isArray(prefetchedLogs) ? prefetchedLogs : await fetchAllSessionLogs();
 
             tacticalArchiveData.allLogs = allLogs;
             tacticalArchiveData.workLogs = allLogs.filter(l => isFocusPhase(l.phase));
@@ -1109,13 +1110,14 @@
             container.onmouseleave = resetHourlyInspect;
 
             const days = tacticalArchiveData.volumeRangeDays || 7;
-            const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+            // Same window as the volume bars: the last N Dhaka calendar days
+            const dayKeys = new Set(lastDhakaDateKeys(days));
             const spectrumMode = tacticalArchiveData.peakSpectrumMode || 'ALL';
 
             // 1. Filter by the active period (7 or 30 days) to accurately reflect Focus Volume Drill
             let logsToUse = customLogs || (tacticalArchiveData.workLogs || []).filter(l => {
                 if (!l.completed_at) return false;
-                return new Date(l.completed_at).getTime() >= cutoff;
+                return dayKeys.has(getDhakaDateKey(l.completed_at));
             });
 
             // 2. Filter by Spectrum Mode: Weekend (Fri & Sat) vs Weekday (Sun - Thu) in Asia/Dhaka
@@ -1333,15 +1335,15 @@
                 if (isCustom) {
                     badgeHtml = `<span class="bg-[#7C3AED] text-white font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="zap" class="w-3 h-3 text-[#FACC15]"></i> SPECIAL</span>`;
                     statusHtml = `<span class="text-purple-700 font-mono font-bold text-xs inline-flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> CONQUERED</span>`;
-                    xpHtml = `<span class="text-amber-600 font-mono font-black text-xs">+${dur * 10} XP</span>`;
+                    xpHtml = `<span class="text-amber-600 font-mono font-black text-xs">+${sessionXP(item)} XP</span>`;
                 } else if (isWork) {
                     badgeHtml = `<span class="bg-[#E11D48] text-white font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="swords" class="w-3 h-3"></i> WORK</span>`;
                     statusHtml = `<span class="text-emerald-700 font-mono font-bold text-xs inline-flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> CONQUERED</span>`;
-                    xpHtml = `<span class="text-amber-600 font-mono font-black text-xs">+${dur * 10} XP</span>`;
+                    xpHtml = `<span class="text-amber-600 font-mono font-black text-xs">+${sessionXP(item)} XP</span>`;
                 } else {
                     badgeHtml = `<span class="bg-[#06B6D4] text-black font-mono font-bold text-xs px-2 py-0.5 rounded border border-black inline-flex items-center gap-1 shadow-none"><i data-lucide="coffee" class="w-3 h-3"></i> BREAK</span>`;
                     statusHtml = `<span class="text-cyan-700 font-mono font-bold text-xs inline-flex items-center gap-1"><i data-lucide="check" class="w-3.5 h-3.5"></i> REPLENISHED</span>`;
-                    xpHtml = `<span class="text-cyan-600 font-mono font-black text-xs">+${dur * 5} XP</span>`;
+                    xpHtml = `<span class="text-cyan-600 font-mono font-black text-xs">+${sessionXP(item)} XP</span>`;
                 }
 
                 return `
@@ -1460,7 +1462,9 @@
                 ? HERO_PROFILES[mvpHeroKey] 
                 : { name: "IRON MAN (TONY STARK)", themeColor: "#E62429", emblemIcon: MARVEL_ICONS.arcReactor, quotes: { WORK: ["Suit power at 100%. Lock in!"] } };
 
-            const heroSharePct = totalOps > 0 ? Math.round((maxHeroOps / totalOps) * 100) : 100;
+            // Logs don't record which hero was selected, so this is simply the
+            // current operator - don't invent a share percentage.
+            const heroSharePct = null;
             const heroWorkQuotes = heroProfile.quotes?.WORK || ["Suit systems operational."];
             const heroQuote = heroWorkQuotes[Math.floor(Math.random() * heroWorkQuotes.length)];
 
@@ -1504,7 +1508,7 @@
                 elHeroAvatar.style.backgroundColor = heroProfile.themeColor || '#000';
                 elHeroAvatar.innerHTML = heroProfile.emblemIcon || MARVEL_ICONS.arcReactor;
             }
-            if (elHeroShare) elHeroShare.innerText = `${heroSharePct}% OF SESSIONS`;
+            if (elHeroShare) elHeroShare.innerText = 'CURRENT OPERATOR';
             if (elHeroName) elHeroName.innerText = heroProfile.name;
             if (elHeroQuote) elHeroQuote.innerText = `"${heroQuote}"`;
             if (elAssessment) elAssessment.innerText = aiAssessment;
@@ -1533,6 +1537,11 @@
             if (modal) modal.classList.add('hidden');
         }
 
+        document.addEventListener('keydown', (e) => {
+            const modal = document.getElementById('weekly-debrief-modal');
+            if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) closeWeeklyDebriefModal();
+        });
+
         function copyWeeklyDebriefToClipboard() {
             if (!activeWeeklyDebriefData) return;
             const d = activeWeeklyDebriefData;
@@ -1546,7 +1555,7 @@
                 `⚡ Active Cadence: ${d.streakDays}/7 Days Active`,
                 `⭐ Combat XP Earned: +${d.totalXP.toLocaleString()} XP`,
                 `🎖️ Clearance Rank: ${d.currentRankName}`,
-                `🦸 Hero MVP: ${d.heroName} (${d.heroSharePct}% of missions)`,
+                `🦸 Operator: ${d.heroName}`,
                 `💬 "${d.heroQuote}"`,
                 `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
                 `Tactical Assessment:`,

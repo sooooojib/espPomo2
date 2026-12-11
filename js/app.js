@@ -21,10 +21,18 @@
         });
 
         renderHero('WORK', false);
-        renderTacticalMissions();
         fetchInitialState();
         subscribeToRealtime();
-        loadAnalytics(); // also refreshes the tactical debrief
-        loadTacticalStats();
+        refreshStatsWithLatestLogs(); // HUD stats + stats page, one fetch
+
+        // "Today" numbers roll over at Dhaka midnight even if nothing happens
+        let lastDhakaDay = getDhakaDateKey(new Date());
+        setInterval(() => {
+            const today = getDhakaDateKey(new Date());
+            if (today !== lastDhakaDay) {
+                lastDhakaDay = today;
+                refreshStatsWithLatestLogs();
+            }
+        }, 60000);
 
         if (window.lucide) lucide.createIcons();

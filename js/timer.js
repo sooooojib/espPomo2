@@ -146,16 +146,7 @@
                     : "KNOB: ±5 MIN · KNOB CLICK: SKIP BREAK";
             }
 
-            if (isDone) {
-                statusBadge.innerText = "COMPLETE — PRESS YELLOW";
-                statusBadge.className = "hud-badge bg-[#10B981] text-black";
-            } else if (isRunning) {
-                statusBadge.innerText = "MISSION ACTIVE";
-                statusBadge.className = "hud-badge bg-emerald-400 text-black";
-            } else {
-                statusBadge.innerText = "STANDBY PAUSED";
-                statusBadge.className = "hud-badge bg-[#FACC15] text-black";
-            }
+            updateStatusBadge();
 
             if (prevPhase !== currentPhase && hadLoaded) {
                 loadAnalytics();
@@ -166,18 +157,6 @@
             updateProgress();
             updateEndsAt();
             renderHero(currentPhase, isRunning);
-
-            if (typeof hardwareState !== 'undefined') {
-                hardwareState.is_running = isRunning;
-                hardwareState.phase = currentPhase;
-                hardwareState.pomodoro_count = pomodoroCount;
-                hardwareState.total_phase_seconds = totalSeconds;
-                hardwareState.remaining_seconds = localSeconds;
-            }
-
-            if (typeof renderTacticalMissions === 'function') {
-                renderTacticalMissions();
-            }
 
             // 2. Smooth Live Resync on +5M / -5M Jumps:
             // When an update arrives while is_running is true, sync local remaining_seconds and total_phase_seconds
@@ -206,18 +185,42 @@
             progressPercent.innerText = `${pct}%`;
         }
 
-        // "ENDS AT h:mm AM" while running; blank otherwise
+        // Timer state as the device sees it
+        function timerState() {
+            if (localSeconds === 0) return isRunning ? 'FINISHING' : 'DONE';
+            if (isRunning) return 'RUNNING';
+            if (localSeconds >= totalSeconds) return 'READY'; // not started yet
+            return 'PAUSED';
+        }
+
+        function updateStatusBadge() {
+            const st = timerState();
+            const look = {
+                DONE:      ["COMPLETE — PRESS YELLOW", "hud-badge bg-[#10B981] text-black"],
+                FINISHING: ["FINISHING…",              "hud-badge bg-emerald-400 text-black"],
+                RUNNING:   ["MISSION ACTIVE",          "hud-badge bg-emerald-400 text-black"],
+                READY:     ["READY — PRESS YELLOW",    "hud-badge bg-white text-black"],
+                PAUSED:    ["PAUSED",                  "hud-badge bg-[#FACC15] text-black"]
+            }[st];
+            statusBadge.innerText = look[0];
+            statusBadge.className = look[1];
+        }
+
+        // Line under the countdown: end time while running, otherwise the state
         function updateEndsAt() {
             const el = document.getElementById('timer-ends-at');
             if (!el) return;
-            if (isRunning && localSeconds > 0) {
+            const st = timerState();
+            if (st === 'RUNNING') {
                 const end = new Date(Date.now() + localSeconds * 1000);
                 const t = end.toLocaleTimeString('en-US', { timeZone: TARGET_TIMEZONE, hour: 'numeric', minute: '2-digit' });
                 el.innerText = `ENDS AT ${t}`;
-            } else if (!isRunning && localSeconds === 0) {
+            } else if (st === 'FINISHING' || st === 'DONE') {
                 el.innerText = 'SESSION COMPLETE';
+            } else if (st === 'READY') {
+                el.innerText = `READY · ${Math.round(totalSeconds / 60)} MIN`;
             } else {
-                el.innerText = 'PAUSED';
+                el.innerText = 'PAUSED · YELLOW TO RESUME';
             }
         }
 
@@ -242,6 +245,8 @@
                         // which drive the DONE state and the single celebration.
                         clearInterval(localTimerInterval);
                         localTimerInterval = null;
+                        updateStatusBadge(); // "FINISHING…" until the device confirms
+                        updateEndsAt();
                     }
                 }, 1000);
             }

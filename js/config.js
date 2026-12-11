@@ -135,39 +135,62 @@
         }
 
         // Fetch every session_logs row (Supabase caps a single request at 1000 rows).
-        // Concurrent callers share one in-flight request. On error the last good
-        // result is returned so a network blip never wipes the dashboard.
+        // Concurrent callers share one in-flight request. Pass force=true when a
+        // new row may have been inserted after an in-flight request started
+        // (e.g. from the realtime INSERT handler): one more fetch is queued.
+        // On error the last good result is returned so a network blip never
+        // wipes the dashboard.
         const SESSION_LOG_PAGE = 1000;
         let _sessionLogsCache = null;
         let _sessionLogsInFlight = null;
+        let _sessionLogsQueued = null;
 
-        function fetchAllSessionLogs() {
-            if (!supabaseClient) return Promise.resolve(_sessionLogsCache || []);
-            if (_sessionLogsInFlight) return _sessionLogsInFlight;
-
-            _sessionLogsInFlight = (async () => {
-                try {
-                    const all = [];
-                    for (let from = 0; ; from += SESSION_LOG_PAGE) {
-                        const { data, error } = await supabaseClient
-                            .from('session_logs')
-                            .select('*')
-                            .order('completed_at', { ascending: false })
-                            .range(from, from + SESSION_LOG_PAGE - 1);
-                        if (error) throw error;
-                        if (!data || data.length === 0) break;
-                        all.push(...data);
-                        if (data.length < SESSION_LOG_PAGE) break;
+        async function _fetchSessionLogsOnce() {
+            try {
+                const all = [];
+                const seen = new Set();
+                for (let from = 0; ; from += SESSION_LOG_PAGE) {
+                    const { data, error } = await supabaseClient
+                        .from('session_logs')
+                        .select('*')
+                        .order('completed_at', { ascending: false })
+                        .order('id', { ascending: false }) // stable order across pages
+                        .range(from, from + SESSION_LOG_PAGE - 1);
+                    if (error) throw error;
+                    if (!data || data.length === 0) break;
+                    for (const row of data) {
+                        // An insert between page requests shifts offsets: skip repeats
+                        const key = row.id != null ? row.id : `${row.completed_at}|${row.phase}`;
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        all.push(row);
                     }
-                    _sessionLogsCache = all;
-                    return all;
-                } catch (err) {
-                    console.warn('fetchAllSessionLogs:', err);
-                    return _sessionLogsCache || [];
-                } finally {
-                    _sessionLogsInFlight = null;
+                    if (data.length < SESSION_LOG_PAGE) break;
                 }
-            })();
+                _sessionLogsCache = all;
+                return all;
+            } catch (err) {
+                console.warn('fetchAllSessionLogs:', err);
+                return _sessionLogsCache || [];
+            }
+        }
+
+        function fetchAllSessionLogs(force = false) {
+            if (!supabaseClient) return Promise.resolve(_sessionLogsCache || []);
+            if (_sessionLogsInFlight) {
+                if (!force) return _sessionLogsInFlight;
+                // Run once more after the current request so new rows are included
+                if (!_sessionLogsQueued) {
+                    _sessionLogsQueued = _sessionLogsInFlight.then(() => {
+                        _sessionLogsQueued = null;
+                        return fetchAllSessionLogs();
+                    });
+                }
+                return _sessionLogsQueued;
+            }
+            _sessionLogsInFlight = _fetchSessionLogsOnce().finally(() => {
+                _sessionLogsInFlight = null;
+            });
             return _sessionLogsInFlight;
         }
 

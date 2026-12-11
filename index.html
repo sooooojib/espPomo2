@@ -133,7 +133,7 @@
                 </div>
 
                 <!-- Web Audio SFX Toggle Button (Interactive Button) -->
-                <button id="sfx-toggle-btn" class="neo-btn bg-white hover:bg-yellow-50 text-black px-3.5 py-1.5 flex items-center gap-1.5 text-xs font-mono font-bold" onclick="AudioEngine.toggleMute()">
+                <button id="sfx-toggle-btn" title="Toggle sound effects" aria-label="Toggle sound effects" class="neo-btn bg-white hover:bg-yellow-50 text-black px-3.5 py-1.5 flex items-center gap-1.5 text-xs font-mono font-bold" onclick="AudioEngine.toggleMute()">
                     <span id="sfx-icon-container" class="flex items-center">
                         <i data-lucide="volume-2" class="w-4 h-4"></i>
                     </span>
@@ -175,7 +175,7 @@
             <div id="main-clock-card" class="neo-card bg-white p-6 relative overflow-hidden flex flex-col justify-between h-full">
                 
                 <!-- Standardized Card Header -->
-                <div class="flex items-center justify-between pb-0">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-0">
                     <div class="flex items-center gap-3">
                         <div id="phase-icon-box" class="w-[36px] h-[36px] min-w-[36px] min-h-[36px] rounded-lg bg-[#EF4444] border-2 border-black flex items-center justify-center text-white shadow-none">
                             <i data-lucide="swords" class="w-5 h-5" id="phase-icon"></i>
@@ -189,7 +189,7 @@
                     </div>
 
                     <span id="status-badge" class="hud-badge bg-[#FACC15] text-black">
-                        STANDBY PAUSED
+                        CONNECTING…
                     </span>
                 </div>
 
@@ -397,7 +397,7 @@
             <div class="grid grid-cols-3 gap-3 sm:gap-5 h-full">
                     
                     <!-- Threats Neutralized (Today's Completed Sessions) -->
-                    <div class="neo-card bg-[#E11D48] text-white p-6 flex flex-col justify-between" title="Today's completed focus sessions">
+                    <div class="neo-card bg-[#E11D48] text-white p-3 sm:p-6 flex flex-col justify-between min-w-0" title="Today's completed focus sessions">
                         <div class="flex items-center justify-between text-xs">
                             <span class="font-mono text-[10px] uppercase font-bold text-white/90 tracking-wider">THREATS SMASHED</span>
                             <i data-lucide="crosshair" class="w-4 h-4 text-white"></i>
@@ -411,7 +411,7 @@
                     </div>
 
                     <!-- Arc Energy Zone Time (Today's Focus Hours) -->
-                    <div class="neo-card bg-[#FACC15] text-black p-6 flex flex-col justify-between" title="Today's total focus hours">
+                    <div class="neo-card bg-[#FACC15] text-black p-3 sm:p-6 flex flex-col justify-between min-w-0" title="Today's total focus hours">
                         <div class="flex items-center justify-between text-xs">
                             <span class="font-mono text-[10px] uppercase font-bold text-black/80 tracking-wider">ARC ENERGY</span>
                             <i data-lucide="zap" class="w-4 h-4 text-black"></i>
@@ -426,7 +426,7 @@
                     </div>
 
                     <!-- Rest & Serum Recharge (Today's Breaks Taken) -->
-                    <div class="neo-card bg-[#06B6D4] text-black p-6 flex flex-col justify-between" title="Today's breaks taken">
+                    <div class="neo-card bg-[#06B6D4] text-black p-3 sm:p-6 flex flex-col justify-between min-w-0" title="Today's breaks taken">
                         <div class="flex items-center justify-between text-xs">
                             <span class="font-mono text-[10px] uppercase font-bold text-black/80 tracking-wider">SERUM REST</span>
                             <i data-lucide="heart-pulse" class="w-4 h-4 text-black"></i>
@@ -1309,7 +1309,7 @@
     </div>
 
     <!-- Interactive Toast Notification (Image 3 fix: contained max-w, bold comic typography) -->
-    <div id="toast-bubble" class="fixed bottom-6 right-6 z-50 transform translate-y-32 opacity-0 transition-transform duration-300 pointer-events-none max-w-sm sm:max-w-md w-auto">
+    <div id="toast-bubble" role="status" aria-live="polite" class="fixed bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-50 transform translate-y-32 opacity-0 transition-transform duration-300 pointer-events-none sm:max-w-md w-auto">
         <div class="neo-card bg-stark-gold text-black px-4 py-2.5 font-comic font-bold text-base sm:text-lg tracking-wide uppercase shadow-neo inline-flex items-center gap-3 border-2 border-black">
             <span id="toast-icon" class="w-5 h-5 flex items-center justify-center flex-shrink-0">
                 <!-- Injected dynamically in JS -->

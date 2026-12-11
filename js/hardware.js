@@ -95,7 +95,12 @@
             }
         }, 5000);
 
+        // Bumped on every realtime device update, so a slower initial fetch that
+        // started earlier can't overwrite newer state.
+        let realtimeStateSeq = 0;
+
         async function fetchInitialState() {
+            const seqAtStart = realtimeStateSeq;
             try {
                 const { data, error } = await supabaseClient
                     .from('device_state')
@@ -113,17 +118,23 @@
 
                 isSupabaseConnected = true;
 
-                if (data) {
-                    applyState(data);
+                if (data && seqAtStart === realtimeStateSeq) {
+                    const updatedEpoch = data.updated_at ? new Date(data.updated_at).getTime() : NaN;
+                    const state = { ...data };
+
+                    // The device only syncs every 60 s while running: count down the
+                    // time that passed since its last write so the page isn't behind.
+                    if (state.is_running && !isNaN(updatedEpoch) && Number.isInteger(state.remaining_seconds)) {
+                        const elapsed = Math.max(0, Math.floor((Date.now() - updatedEpoch) / 1000));
+                        state.remaining_seconds = Math.max(0, state.remaining_seconds - elapsed);
+                    }
+                    applyState(state);
 
                     // Remember when the device last wrote its state; evaluateConnectionStatus()
                     // decides LIVE / IDLE / OFFLINE from this plus is_running.
-                    if (data.updated_at) {
-                        const updatedEpoch = new Date(data.updated_at).getTime();
-                        if (!isNaN(updatedEpoch)) {
-                            // Clamp to now in case the browser clock is behind the server
-                            lastEspHeartbeat = Math.min(updatedEpoch, Date.now());
-                        }
+                    if (!isNaN(updatedEpoch)) {
+                        // Clamp to now in case the browser clock is behind the server
+                        lastEspHeartbeat = Math.min(updatedEpoch, Date.now());
                     }
                 }
                 evaluateConnectionStatus();
@@ -135,6 +146,44 @@
             }
         }
 
+        // One forced fetch (includes rows inserted after any in-flight request),
+        // shared by the HUD stats and the stats page.
+        async function refreshStatsWithLatestLogs() {
+            const logs = await fetchAllSessionLogs(true);
+            await Promise.all([
+                typeof loadAnalytics === 'function' ? loadAnalytics(logs) : null,
+                typeof loadTacticalStats === 'function' ? loadTacticalStats(logs) : null
+            ]);
+        }
+
+        // Re-read device state + logs (after a reconnect, waking the laptop, etc.)
+        let lastResyncAt = 0;
+        async function resyncEverything(reason) {
+            if (Date.now() - lastResyncAt < 5000) return; // collapse bursts
+            lastResyncAt = Date.now();
+            console.log("Resync:", reason);
+            await fetchInitialState();
+            await refreshStatsWithLatestLogs();
+        }
+
+        function handleChannelStatus(channelName, status) {
+            if (status === 'SUBSCRIBED') {
+                isSupabaseConnected = true;
+                // A re-subscribe means we may have missed events while offline
+                if (subscribedOnce[channelName]) resyncEverything(`${channelName} reconnected`);
+                subscribedOnce[channelName] = true;
+            } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                isSupabaseConnected = false;
+                isEspConnected = false;
+            }
+            evaluateConnectionStatus();
+        }
+        const subscribedOnce = {};
+
+        // Sessions finished while the device was offline are uploaded later in a
+        // burst: refresh the stats for those, but only celebrate fresh ones.
+        const CELEBRATE_MAX_AGE_MS = 10 * 60 * 1000;
+
         function subscribeToRealtime() {
             if (!supabaseClient) return;
             // Live Hardware Device State Listener (id = 1)
@@ -145,21 +194,14 @@
                     { event: 'UPDATE', schema: 'public', table: 'device_state', filter: 'id=eq.1' },
                     (payload) => {
                         console.log("ESP32 Hardware Event:", payload.new);
+                        realtimeStateSeq++;
                         lastEspHeartbeat = Date.now();
                         isSupabaseConnected = true;
                         applyState(payload.new);
                         evaluateConnectionStatus();
                     }
                 )
-                .subscribe((status) => {
-                    if (status === 'SUBSCRIBED') {
-                        isSupabaseConnected = true;
-                    } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-                        isSupabaseConnected = false;
-                        isEspConnected = false;
-                    }
-                    evaluateConnectionStatus();
-                });
+                .subscribe((status) => handleChannelStatus('device_state_feed', status));
 
             // Live Session Logs Auto-Refresh Listener (ESP32 Background HTTP POST Hook)
             supabaseClient
@@ -168,38 +210,38 @@
                     'postgres_changes',
                     { event: 'INSERT', schema: 'public', table: 'session_logs' },
                     async (payload) => {
-                        console.log("ESP32 Finished Work Session - Hardware Event:", payload.new);
+                        console.log("ESP32 session logged:", payload.new);
                         lastEspHeartbeat = Date.now();
                         isSupabaseConnected = true;
                         evaluateConnectionStatus();
 
                         const logData = payload.new || {};
+                        const doneAt = new Date(logData.completed_at).getTime();
+                        const isFresh = isNaN(doneAt) || (Date.now() - doneAt) < CELEBRATE_MAX_AGE_MS;
 
-                        // Single celebration per finished session (sound + beam + toast)
-                        if (typeof AudioEngine !== 'undefined') {
-                            AudioEngine.fanfare();
-                            setTimeout(() => {
-                                if (AudioEngine.repulsorZap) AudioEngine.repulsorZap();
-                            }, 350);
+                        if (isFresh) {
+                            // The one celebration per finished session: fanfare sound,
+                            // hero visuals (silent, so sounds don't stack), toast.
+                            if (typeof AudioEngine !== 'undefined') AudioEngine.fanfare();
+                            const activeHero = typeof currentHeroKey !== 'undefined' ? currentHeroKey : 'ironman';
+                            if (typeof triggerSuperpower === 'function') triggerSuperpower(activeHero, { silent: true });
+
+                            const durationMins = sessionMinutes(logData);
+                            const xpGain = sessionXP(logData);
+                            const label = phaseDisplayName(logData.phase);
+                            showToast(`${label} COMPLETE: +${xpGain} XP (${durationMins} MINS)`, "done");
                         }
-                        const activeHero = typeof currentHeroKey !== 'undefined' ? currentHeroKey : 'ironman';
-                        if (typeof triggerHeroEnergyBeam === 'function') triggerHeroEnergyBeam(activeHero);
-                        if (typeof triggerSuperpower === 'function') triggerSuperpower(activeHero);
 
-                        const durationMins = sessionMinutes(logData);
-                        const xpGain = sessionXP(logData);
-                        const label = phaseDisplayName(logData.phase);
-                        showToast(`${label} COMPLETE: +${xpGain} XP (${durationMins} MINS)`, "done");
-
-                        // Run together so they share one paged fetch; loadAnalytics also
-                        // refreshes the tactical debrief.
-                        await Promise.all([
-                            typeof loadAnalytics === 'function' ? loadAnalytics() : null,
-                            typeof loadTacticalStats === 'function' ? loadTacticalStats() : null
-                        ]);
+                        await refreshStatsWithLatestLogs();
                     }
                 )
-                .subscribe();
+                .subscribe((status) => handleChannelStatus('shield_logs_channel', status));
+
+            // Laptop wakes up / tab comes back / network returns: catch up
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') resyncEverything('tab visible');
+            });
+            window.addEventListener('online', () => resyncEverything('network online'));
         }
 
         function setConnectionStatus(status) {
@@ -217,10 +259,7 @@
             if (spinner) spinner.classList.add('rotate-180');
             AudioEngine.repulsorZap();
             await fetchInitialState();
-            await Promise.all([
-                loadAnalytics(),
-                typeof loadTacticalStats === 'function' ? loadTacticalStats() : null
-            ]);
+            await refreshStatsWithLatestLogs();
             setTimeout(() => {
                 if (spinner) spinner.classList.remove('rotate-180');
                 if (isSupabaseConnected && isEspConnected && !deviceIsRunning()) {

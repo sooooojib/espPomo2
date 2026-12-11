@@ -1,6 +1,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SH110X.h>
 #include <HTTPClient.h>
+#include <NimBLEDevice.h> // iPhone Bluetooth time (ble_time.ino)
 #include <Preferences.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -17,6 +18,13 @@
 
 #define RESET_PROMPT_TIMEOUT_MS 6000UL
 #define ALARM_SILENCE_TIMEOUT_MS 90000UL
+// Paused LED breathing: one slow breath every 4 s, 3%..30% brightness
+#define LED_BREATH_PERIOD_MS 4000UL
+#define LED_BREATH_MIN 0.03f
+#define LED_BREATH_MAX 0.30f
+// Alarm volume steps (PWM duty) - starts soft, gets louder if ignored
+#define ALARM_DUTY_SOFT 16
+#define ALARM_DUTY_MED 36
 #define OLED_DIM_TIMEOUT_MS 60000UL
 #define BREAK_HOLD_ADJUST_MS 700UL
 
@@ -195,6 +203,8 @@ uint32_t alarmStartMillis = 0;
 int lastDrawnSecond = -1;
 uint32_t lastClockSyncRetry = 0;
 
+bool bootWifiConnected = false; // WiFi joined during setup() (ble_time.ino)
+
 // --- Hourly Reminder State ---
 bool isHourlyChimeActive = false;
 uint32_t hourlyChimeStart = 0;
@@ -232,6 +242,13 @@ void setRgbColor(uint8_t r, uint8_t g, uint8_t b) {
 // Master LED State Router
 void updateOutputs() {
   // 1. Timer Finished Alarm Strobe (Highest Priority)
+  if (isAlarming && isAlarmSilenced) {
+    // Alarm went quiet after 90 s: calm breathing until Yellow is pressed
+    breatheLed(activeTimerIsSpecial ? 255 : 0,
+               activeTimerIsSpecial ? 180 : (currentState == STATE_WORK ? 255 : 40),
+               (activeTimerIsSpecial || currentState == STATE_WORK) ? 0 : 255);
+    return;
+  }
   if (isAlarming) {
     isHourlyChimeActive = false; // Kill hourly chime immediately
     static uint32_t lastBlink = 0;
@@ -299,8 +316,38 @@ void updateOutputs() {
     return;
   }
 
-  // 4. Completely OFF during Clock mode, paused, or idle
+  // 4. Paused mid-session: slow, dim "breathing" in the session's colour
+  if (sessionIsPaused()) {
+    if (activeTimerIsSpecial)
+      breatheLed(255, 180, 0);
+    else if (currentState == STATE_WORK)
+      breatheLed(0, 255, 0);
+    else
+      breatheLed(0, 40, 255);
+    return;
+  }
+
+  // 5. OFF when idle (clock mode, or a session that has not started yet)
   setRgbColor(0, 0, 0);
+}
+
+// Slow, dim "breathing" of a colour (one breath per LED_BREATH_PERIOD_MS)
+void breatheLed(uint8_t r, uint8_t g, uint8_t b) {
+  float phase = (float)(millis() % LED_BREATH_PERIOD_MS) / LED_BREATH_PERIOD_MS;
+  float wave = 0.5f - 0.5f * cosf(phase * 2.0f * PI); // 0..1..0
+  float level = LED_BREATH_MIN + (LED_BREATH_MAX - LED_BREATH_MIN) * wave * wave;
+  setRgbColor(r * level, g * level, b * level);
+}
+
+// True when the active timer was started and is now paused (not finished,
+// not a fresh untouched session, not the Special set-up screen).
+bool sessionIsPaused() {
+  if (isRunning || isAlarming)
+    return false;
+  if (activeTimerIsSpecial)
+    return !isSpecialSetting && specialRemainingSeconds > 0 &&
+           specialRemainingSeconds < specialTotalSeconds;
+  return remainingSeconds > 0 && remainingSeconds < totalPhaseSeconds;
 }
 
 // --- Offline session-log store (flash) ---
@@ -406,6 +453,20 @@ uint32_t getDurationForState(PomodoroState state) {
   default:
     return DURATION_WORK;
   }
+}
+
+// Start internet time (SNTP). Workaround for an ESP32 core 3.3 bug: the first
+// DNS lookup after the IP state changes calls dns_clear_cache(), which runs
+// any DNS callback SNTP still has pending on the *calling* task -> lwIP
+// "Required to lock TCPIP core" assert and a reboot (seen when the Supabase
+// worker's first HTTPS request raced NTP at boot). So do that first lookup
+// here, while SNTP has nothing in flight, and only then start SNTP.
+bool ntpStarted = false;
+void startInternetTime() {
+  IPAddress ip;
+  WiFi.hostByName(NTP_SERVER_1, ip);
+  configTzTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2, NTP_SERVER_3);
+  ntpStarted = true;
 }
 
 bool getClock(struct tm *out) {
@@ -612,7 +673,26 @@ void loadCheckpoint() {
   }
 
   remainingSeconds = prefs.getUInt("rem", totalPhaseSeconds);
-  if (remainingSeconds > totalPhaseSeconds || remainingSeconds == 0) {
+  if (remainingSeconds == 0) {
+    // The phase had finished (and was logged) before the reboot, but Yellow
+    // wasn't pressed yet: move on to the next phase, paused.
+    if (currentState == STATE_WORK) {
+      pomodoroCount++;
+      if (pomodoroCount >= 4) {
+        currentState = STATE_LONG_BREAK;
+        totalPhaseSeconds = DURATION_LONG_BREAK;
+      } else {
+        currentState = STATE_SHORT_BREAK;
+        totalPhaseSeconds = DURATION_SHORT_BREAK;
+      }
+    } else {
+      if (currentState == STATE_LONG_BREAK || pomodoroCount >= 4)
+        pomodoroCount = 0;
+      currentState = STATE_WORK;
+      totalPhaseSeconds = DURATION_WORK;
+    }
+    remainingSeconds = totalPhaseSeconds;
+  } else if (remainingSeconds > totalPhaseSeconds) {
     remainingSeconds = totalPhaseSeconds;
   }
 
@@ -623,12 +703,14 @@ void loadCheckpoint() {
   specialTotalSeconds = (uint32_t)specialMinutes * 60;
 
   specialRemainingSeconds = prefs.getUInt("spec_rem", specialTotalSeconds);
-  if (specialRemainingSeconds > specialTotalSeconds ||
-      specialRemainingSeconds == 0) {
+  // spec_rem == 0: the Special session finished (and was logged) before the
+  // reboot - don't resume it.
+  bool specialFinished = (specialRemainingSeconds == 0);
+  if (specialRemainingSeconds > specialTotalSeconds || specialFinished) {
     specialRemainingSeconds = specialTotalSeconds;
   }
 
-  bool wasInSpecial = prefs.getBool("in_spec", false);
+  bool wasInSpecial = prefs.getBool("in_spec", false) && !specialFinished;
   activeTimerIsSpecial = wasInSpecial;
   isSpecialSetting = false;
 
@@ -735,13 +817,17 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   WiFi.setTxPower(WIFI_TX_POWER);
   esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-  configTzTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2, NTP_SERVER_3);
+  setenv("TZ", TZ_INFO, 1); // local time works before NTP (iPhone BT time)
+  tzset();
 
   int attempts = 0;
   while (WiFi.status() != WL_CONNECTED && attempts < 10) {
     delay(400);
     attempts++;
   }
+  bootWifiConnected = (WiFi.status() == WL_CONNECTED);
+  if (bootWifiConnected)
+    startInternetTime(); // otherwise the worker starts it when WiFi comes up
   LOGF("[BOOT] WiFi %s at %lu ms\n",
        WiFi.status() == WL_CONNECTED ? "connected" : "NOT connected",
        (unsigned long)millis());
@@ -784,6 +870,7 @@ void loop() {
   handleModeButton();
   handleTimeouts();
   handleAlarmBuzzer();
+  serviceBleTime(); // iPhone Bluetooth time when there is no WiFi time
 
   if (needResync) {
     needResync = false;
@@ -800,8 +887,8 @@ void loop() {
     queueStateSync();
   }
 
-  // Active LED Refresh (handles alarm strobe & hourly reminder color bursts)
-  if (isAlarming || isHourlyChimeActive) {
+  // Active LED Refresh (alarm strobe, hourly colour burst, paused breathing)
+  if (isAlarming || isHourlyChimeActive || sessionIsPaused()) {
     updateOutputs();
   }
 
@@ -854,6 +941,11 @@ void loop() {
               activeTimerIsSpecial ? MODE_SPECIAL : MODE_POMODORO;
           updateOutputs();
           displayNeedsUpdate = true;
+
+          // Save "finished" (rem = 0) now: if power is lost before Yellow,
+          // boot moves on instead of replaying the last minute and logging
+          // the same session twice (see loadCheckpoint).
+          saveCheckpoint();
 
           if (activeTimerIsSpecial) {
             queueSessionLog("SPECIAL", specialMinutes);
@@ -946,10 +1038,10 @@ void handleRotaryEncoder() {
 
   if (currentDisplayMode == MODE_SPECIAL && isSpecialSetting) {
     int newMins = (int)specialMinutes + (steps * 5);
-    while (newMins > 60)
-      newMins -= 55;
+    while (newMins > 60) // wrap around the 5..60 range (12 steps of 5)
+      newMins -= 60;
     while (newMins < 5)
-      newMins += 55;
+      newMins += 60;
 
     specialMinutes = (uint8_t)newMins;
     specialTotalSeconds = (uint32_t)specialMinutes * 60;
@@ -1027,9 +1119,16 @@ void adjustBreakTimeFast(int deltaMinutes) {
   if (currentState != STATE_SHORT_BREAK && currentState != STATE_LONG_BREAK)
     return;
 
+  // A fast multi-step turn stops at the limit instead of being ignored.
+  // Totals stay on 5-minute steps (loadCheckpoint expects that).
   if (deltaMinutes > 0) {
     uint32_t addSecs = (uint32_t)deltaMinutes * 60UL;
-    if (totalPhaseSeconds + addSecs <= BREAK_MAX_CAP_SECS) {
+    uint32_t room = (totalPhaseSeconds < BREAK_MAX_CAP_SECS)
+                        ? BREAK_MAX_CAP_SECS - totalPhaseSeconds
+                        : 0;
+    if (addSecs > room)
+      addSecs = room;
+    if (addSecs > 0) {
       remainingSeconds += addSecs;
       totalPhaseSeconds += addSecs;
       playButtonClickBeep();
@@ -1039,8 +1138,14 @@ void adjustBreakTimeFast(int deltaMinutes) {
     }
   } else if (deltaMinutes < 0) {
     uint32_t subSecs = (uint32_t)(-deltaMinutes) * 60UL;
-    if (totalPhaseSeconds >= (BREAK_MIN_FLOOR_SECS + subSecs) &&
-        remainingSeconds > subSecs) {
+    uint32_t room = (totalPhaseSeconds > BREAK_MIN_FLOOR_SECS)
+                        ? totalPhaseSeconds - BREAK_MIN_FLOOR_SECS
+                        : 0;
+    if (subSecs > room)
+      subSecs = room;
+    while (subSecs > 0 && remainingSeconds <= subSecs) // keep time left > 0
+      subSecs -= 300;
+    if (subSecs > 0) {
       remainingSeconds -= subSecs;
       totalPhaseSeconds -= subSecs;
       playBreakDecreaseBeep();
@@ -1069,7 +1174,8 @@ void handleTimeouts() {
     stopBuzzer();
   }
 
-  if (!isDisplayDimmed && !isAlarming && !isConfirmingReset && oledFound) {
+  if (!isDisplayDimmed && (!isAlarming || isAlarmSilenced) &&
+      !isConfirmingReset && oledFound) {
     if (now - lastActivityMillis >= OLED_DIM_TIMEOUT_MS) {
       display.setContrast(CONTRAST_DIM);
       isDisplayDimmed = true;
@@ -1363,10 +1469,26 @@ void skipBreakToWork() {
   queueStateSync();
 }
 
-// Timer Alarm Buzzer with Absolute Audio Priority
+// --- Alarm tunes: {frequency Hz (0 = rest), length ms} ---
+// Work done -> rising "time for a break"
+static const uint16_t TUNE_WORK_DONE[][2] = {
+    {1047, 110}, {1319, 110}, {1568, 110}, {2093, 260}};
+// Break over -> "back to work" call
+static const uint16_t TUNE_BREAK_OVER[][2] = {
+    {1568, 120}, {0, 60}, {1568, 120}, {0, 60}, {2093, 300}};
+// Special done -> sparkly run
+static const uint16_t TUNE_SPECIAL_DONE[][2] = {
+    {2093, 90}, {2637, 90}, {3136, 90}, {0, 70}, {2637, 90}, {3136, 260}};
+
+// Timer alarm with absolute audio priority.
+// Plays the tune for the phase that just ended, repeating with an
+// escalation: 0-20 s soft every 3 s, 20-45 s medium every 1.5 s,
+// then full volume every 0.6 s until the 90 s auto-silence.
 void handleAlarmBuzzer() {
-  static uint32_t lastToggle = 0;
-  static bool soundState = false;
+  static bool playing = false; // currently inside one play of the tune
+  static bool firstPlay = true;
+  static uint8_t noteIdx = 0;
+  static uint32_t noteStart = 0, tuneEnd = 0, seenAlarmStart = 0;
 
   // If the alarm is firing, preempt and kill any ongoing hourly chime tones
   if (isAlarming && !isAlarmSilenced) {
@@ -1378,21 +1500,68 @@ void handleAlarmBuzzer() {
   }
 
   if (!isAlarming || isAlarmSilenced || isConfirmingReset) {
-    soundState = false;
+    if (playing) { // only stop our own sound, never a button click
+      if (!toneSeqActive)
+        stopBuzzer();
+      playing = false;
+    }
     return;
   }
 
-  uint32_t currentMillis = millis();
-  uint32_t interval = soundState ? 250 : 200;
+  if (alarmStartMillis != seenAlarmStart) { // a new alarm: play right away
+    seenAlarmStart = alarmStartMillis;
+    playing = false;
+    firstPlay = true;
+  }
 
-  if (currentMillis - lastToggle >= interval) {
-    lastToggle = currentMillis;
-    soundState = !soundState;
+  const uint16_t(*tune)[2];
+  uint8_t len;
+  if (activeTimerIsSpecial) {
+    tune = TUNE_SPECIAL_DONE;
+    len = sizeof(TUNE_SPECIAL_DONE) / sizeof(TUNE_SPECIAL_DONE[0]);
+  } else if (currentState == STATE_WORK) {
+    tune = TUNE_WORK_DONE;
+    len = sizeof(TUNE_WORK_DONE) / sizeof(TUNE_WORK_DONE[0]);
+  } else {
+    tune = TUNE_BREAK_OVER;
+    len = sizeof(TUNE_BREAK_OVER) / sizeof(TUNE_BREAK_OVER[0]);
+  }
 
-    if (soundState) {
-      setBuzzerTone(2200, BUZZER_ALARM_DUTY);
-    } else {
+  uint32_t now = millis();
+  uint32_t elapsed = now - alarmStartMillis;
+  uint8_t duty;
+  uint32_t gap;
+  if (elapsed < 20000UL) {
+    duty = ALARM_DUTY_SOFT;
+    gap = 3000;
+  } else if (elapsed < 45000UL) {
+    duty = ALARM_DUTY_MED;
+    gap = 1500;
+  } else {
+    duty = BUZZER_ALARM_DUTY;
+    gap = 600;
+  }
+
+  if (!playing) {
+    if (firstPlay || now - tuneEnd >= gap) {
+      firstPlay = false;
+      playing = true;
+      noteIdx = 0;
+      noteStart = now;
+      setBuzzerTone(tune[0][0], duty); // freq 0 -> stopBuzzer()
+    }
+    return;
+  }
+
+  if (now - noteStart >= tune[noteIdx][1]) {
+    noteIdx++;
+    if (noteIdx >= len) {
       stopBuzzer();
+      playing = false;
+      tuneEnd = now;
+    } else {
+      noteStart = now;
+      setBuzzerTone(tune[noteIdx][0], duty);
     }
   }
 }
@@ -1454,13 +1623,16 @@ void drawProgressLine(int xStart, int y, int maxWidth, float progress) {
   }
 }
 
+extern volatile bool bleTimeActive; // ble_time.ino
+
 void renderClockDisplay() {
   if (!oledFound)
     return;
 
   struct tm timeinfo;
   if (!getClock(&timeinfo)) {
-    renderBootScreen("BD STANDARD TIME", "SYNCING CLOCK...");
+    renderBootScreen("SYNCING CLOCK...",
+                     bleTimeActive ? "WIFI OR IPHONE BT" : "BD STANDARD TIME");
     return;
   }
 
@@ -1623,6 +1795,11 @@ void supabaseBackgroundWorker(void *parameter) {
 
     if (WiFi.status() != WL_CONNECTED) {
       wasConnected = false;
+      // Router missing: stop the driver's non-stop retry scanning (it keeps
+      // the radio busy and the board warm). We retry ourselves with backoff
+      // instead: 20 s, 40 s, then every 60 s - each try is a short scan.
+      if (millis() > 30000UL && WiFi.getAutoReconnect())
+        WiFi.setAutoReconnect(false); // not during boot: slow routers need it
       if (millis() - lastReconnect >= reconnectBackoff) {
         lastReconnect = millis();
         WiFi.reconnect();
@@ -1636,13 +1813,13 @@ void supabaseBackgroundWorker(void *parameter) {
     reconnectBackoff = RECONNECT_BACKOFF_MIN;
     if (!wasConnected) {
       wasConnected = true;
+      WiFi.setAutoReconnect(true); // online again: quick recovery from blips
       needResync = true;
-      // Clock still not set? Restart NTP now that WiFi is up, so the request
-      // goes out immediately instead of waiting for SNTP's 15s+ retry timer.
-      if (time(nullptr) < 1700000000L) {
-        configTzTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2, NTP_SERVER_3);
-        LOGF("[NTP] WiFi up, clock unsynced: restarted NTP at %lu ms\n",
-             (unsigned long)millis());
+      // First time online, or clock still not set: (re)start NTP now, so the
+      // request goes out immediately instead of on SNTP's 15s+ retry timer.
+      if (!ntpStarted || time(nullptr) < 1700000000L) {
+        startInternetTime();
+        LOGF("[NTP] WiFi up: started NTP at %lu ms\n", (unsigned long)millis());
       }
     }
 

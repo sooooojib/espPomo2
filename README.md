@@ -64,6 +64,12 @@ web_POmo/
 
 **Flashing the ESP32:** open `espcode/esp32_pomodoro/esp32_pomodoro.ino` in the Arduino IDE. On a fresh clone, first copy `secrets.example.h` to `secrets.h` and fill in your values.
 
+- Install the **NimBLE-Arduino** library (2.x) from the Library Manager (used for iPhone Bluetooth time).
+- Set **Tools > Partition Scheme > Minimal SPIFFS (1.9MB APP with OTA)** — the default 1.2MB app slot is too small with Bluetooth.
+- arduino-cli: `arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs espcode/esp32_pomodoro`
+
+**iPhone clock without WiFi:** pair once — within 3 minutes after the ESP32 boots (while no phone is paired), open iPhone Settings > Bluetooth, tap "Pomodoro", then Pair. Later, if the ESP32 boots without WiFi time, it turns Bluetooth on after 15 s, reads the iPhone's clock, and turns Bluetooth off again.
+
 ---
 
 ## 🗄️ Database Schema (Supabase)

@@ -1,182 +1,16 @@
         // =========================================================================
         // 7. S.H.I.E.L.D. ANALYTICS & GAMIFICATION (TACTICAL DEBRIEF & MISSION LOGS)
         // =========================================================================
-        let hardwareState = {
-            phase: 'WORK',
-            is_running: false,
-            pomodoro_count: 0
-        };
-
-        let tacticalDebriefState = {
-            totalSingleSessions: 0,
-            fullOperations: 0,
-            currentWaveProgress: 0,
-            currentWave: 1,
-            totalFocusMinutes: 0
-        };
-
-        const MISSION_SLOTS = [
-            { id: 1, name: "MISSION ALPHA" },
-            { id: 2, name: "MISSION BETA" },
-            { id: 3, name: "MISSION GAMMA" },
-            { id: 4, name: "MISSION DELTA" }
-        ];
-
-        // Utility: Check if a given ISO timestamp occurred on the current calendar date in Asia/Dhaka (UTC+6)
+        // Is an ISO timestamp on today's calendar date in Asia/Dhaka (UTC+6)?
         function isLocalToday(timestamp) {
             if (!timestamp) return false;
-            return typeof isDhakaToday === 'function' ? isDhakaToday(timestamp) : false;
+            return isDhakaToday(timestamp);
         }
 
-        // S.H.I.E.L.D. Mission status: Synchronized directly with live ESP32 pomodoro_count & database
-        function renderTacticalMissions() {
-            const isCustom = (typeof hardwareState !== 'undefined' && typeof isCustomPhase === 'function' && isCustomPhase(hardwareState.phase));
-            const isCustomRunning = (typeof hardwareState !== 'undefined' && hardwareState.is_running && isCustom);
-
-            // 1. Derive active module index directly from ESP32 hardware state
-            // If in custom session phase, standard 25m wave progress is preserved and does not jump
-            const espModuleIndex = (typeof hardwareState !== 'undefined' && Number.isInteger(hardwareState.pomodoro_count) && !isCustom) 
-                ? hardwareState.pomodoro_count 
-                : (tacticalDebriefState.currentWaveProgress || 0);
-
-            // Effective progress inside the active 4-module wave
-            const effectiveWaveProgress = (typeof isEspConnected !== 'undefined' && isEspConnected && !isCustom)
-                ? espModuleIndex
-                : Math.max(tacticalDebriefState.currentWaveProgress || 0, (isCustom ? 0 : espModuleIndex));
-
-            // 2. Synchronize Deployment Wave Number (4/4 completed wave remains on current wave until next starts)
-            const waveNumber = (effectiveWaveProgress === 4 && tacticalDebriefState.fullOperations > 0)
-                ? tacticalDebriefState.fullOperations
-                : (tacticalDebriefState.fullOperations + 1);
-            tacticalDebriefState.currentWave = waveNumber;
-
-            // 3. Update Header Badge (Strictly today's completed sessions from Supabase including custom sessions)
-            const todayText = document.getElementById('today-sessions-text');
-            if (todayText) todayText.innerText = `TODAY: ${tacticalDebriefState.totalSingleSessions} SESSIONS`;
-
-            // 4. Update Inner Deployment Container Header
-            const waveTitle = document.getElementById('deployment-wave-title');
-            const waveObj = document.getElementById('wave-objective-counter');
-            if (waveTitle) {
-                if (isCustomRunning) {
-                    waveTitle.innerHTML = `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-purple-500 animate-ping"></span> SPECIAL OPS IN PROGRESS // WAVE #${waveNumber}</span>`;
-                } else {
-                    waveTitle.innerText = `DEPLOYMENT WAVE #${waveNumber} (4 SESSIONS)`;
-                }
-            }
-            if (waveObj) {
-                if (isCustomRunning) {
-                    waveObj.innerHTML = `<span class="bg-[#7C3AED] text-white px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-black shadow-[1px_1px_0px_#000]">SPECIAL SPRINT</span>`;
-                } else {
-                    waveObj.innerText = `OBJECTIVE: ${effectiveWaveProgress} / 4 DONE`;
-                }
-            }
-
-            // 5. Update Bottom Metrics
-            const focusMinsText = document.getElementById('total-focus-mins-text');
-            const protocolsText = document.getElementById('full-protocols-text');
-            if (focusMinsText) focusMinsText.innerText = `${tacticalDebriefState.totalFocusMinutes} MINS`;
-            if (protocolsText) protocolsText.innerText = `${tacticalDebriefState.fullOperations}x [4/4]`;
-
-            // 6. Update 2x2 Grid of Mission Cards
-            const grid = document.getElementById('daily-milestones-grid');
-            if (!grid) return;
-
-            const isWorkRunning = hardwareState.is_running && hardwareState.phase === 'WORK';
-            const isWorkPaused = !hardwareState.is_running && hardwareState.phase === 'WORK';
-            // Slot ID is 1-based: pomodoro_count 0 -> Slot 1 (Alpha), strictly tied to regular WORK
-            const activeSlotId = isWorkRunning ? (espModuleIndex + 1) : null;
-            const pausedSlotId = isWorkPaused ? (espModuleIndex + 1) : null;
-
-            grid.innerHTML = MISSION_SLOTS.map(m => {
-                // If this is the active slot running currently
-                const isActive = isWorkRunning && (m.id === activeSlotId);
-                // If a slot is accomplished in this wave
-                const isAccomplished = !isActive && (m.id <= effectiveWaveProgress);
-
-                if (isActive) {
-                    return `
-                        <div class="mission-card w-full bg-amber-50 text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between ring-4 ring-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.9),2px_2px_0px_#000] animate-pulse select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-amber-400 text-black flex items-center justify-center font-mono font-black text-xs shrink-0 shadow-[1px_1px_0px_#000]">${m.id}</span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase whitespace-nowrap text-black">${m.name}</span>
-                            </div>
-                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 border border-black animate-ping shrink-0 mr-1" title="Hardware Mission Running"></span>
-                        </div>
-                    `;
-                } else if (isAccomplished) {
-                    return `
-                        <div class="mission-card w-full bg-[#10B981] text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between shadow-[2px_2px_0px_#000] select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-black text-[#10B981] flex items-center justify-center shrink-0 shadow-[1px_1px_0px_#000]">
-                                    <i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>
-                                </span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase line-through opacity-80 whitespace-nowrap text-black">${m.name}</span>
-                            </div>
-                            <span class="font-mono font-black text-[9px] sm:text-[10px] tracking-wider uppercase bg-[#FACC15] text-black border-2 border-black px-1.5 py-0.5 rounded shadow-[1px_1px_0px_#000] rotate-[-2deg] shrink-0 whitespace-nowrap inline-flex items-center gap-1 ml-1.5">
-                                <span>ACCOMPLISHED</span>
-                                <i data-lucide="check" class="w-2.5 h-2.5 stroke-[3]"></i>
-                            </span>
-                        </div>
-                    `;
-                } else if (pausedSlotId && m.id === pausedSlotId) {
-                    return `
-                        <div class="mission-card w-full bg-amber-50/70 text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between shadow-[2px_2px_0px_#000] select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-amber-300 text-black flex items-center justify-center font-mono font-black text-xs shrink-0 shadow-[1px_1px_0px_#000]">${m.id}</span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase whitespace-nowrap text-black">${m.name}</span>
-                            </div>
-                            <span class="font-mono font-bold text-[9px] sm:text-[10px] tracking-wider uppercase bg-amber-300 text-black border border-black px-1.5 py-0.5 rounded shadow-[1px_1px_0px_#000] shrink-0 ml-1.5 whitespace-nowrap">PAUSED</span>
-                        </div>
-                    `;
-                } else {
-                    return `
-                        <div class="mission-card w-full bg-white text-black border-[3px] border-black rounded-xl px-3 py-2.5 font-mono flex items-center justify-between shadow-[2px_2px_0px_#000] select-none cursor-default">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-6 h-6 rounded-lg border-2 border-black bg-zinc-100 text-black flex items-center justify-center font-mono font-black text-xs shrink-0 shadow-[1px_1px_0px_#000]">${m.id}</span>
-                                <span class="text-xs sm:text-[13px] font-mono font-bold tracking-wider uppercase whitespace-nowrap text-black">${m.name}</span>
-                            </div>
-                            <span class="text-[10px] font-mono text-zinc-500 font-bold tracking-wider shrink-0 ml-1.5 whitespace-nowrap">STANDBY</span>
-                        </div>
-                    `;
-                }
-            }).join('');
-
-            if (window.lucide) lucide.createIcons();
-        }
-
-        // Pass already-fetched logs to avoid a second round trip.
-        async function updateTacticalDebrief(prefetchedLogs) {
+        // prefetchedLogs: pass rows already fetched to skip a second request
+        async function loadAnalytics(prefetchedLogs) {
             try {
-                const allLogs = Array.isArray(prefetchedLogs) ? prefetchedLogs : await fetchAllSessionLogs();
-
-                if (typeof tacticalArchiveData !== 'undefined') {
-                    tacticalArchiveData.allLogs = allLogs;
-                    tacticalArchiveData.workLogs = allLogs.filter(l => isFocusPhase(l.phase));
-                }
-
-                // Today in Asia/Dhaka (UTC+6)
-                const logs = allLogs.filter(l => isLocalToday(l.completed_at || l.created_at || l.timestamp));
-                const todayFocusLogs = logs.filter(l => isFocusPhase(l.phase));
-
-                // Wave slots strictly tied to regular Pomodoros
-                const totalStandardWork = logs.filter(l => l.phase === 'WORK').length;
-                const fullOperations = Math.floor(totalStandardWork / 4);
-
-                tacticalDebriefState.totalSingleSessions = todayFocusLogs.length;
-                tacticalDebriefState.totalFocusMinutes = todayFocusLogs.reduce((acc, l) => acc + sessionMinutes(l), 0);
-                tacticalDebriefState.fullOperations = fullOperations;
-                tacticalDebriefState.currentWaveProgress = totalStandardWork % 4;
-                tacticalDebriefState.currentWave = fullOperations + 1;
-            } catch (err) {
-                console.warn("updateTacticalDebrief error:", err);
-            }
-            renderTacticalMissions();
-        }
-
-        async function loadAnalytics() {
-            try {
-                const logs = await fetchAllSessionLogs();
+                const logs = Array.isArray(prefetchedLogs) ? prefetchedLogs : await fetchAllSessionLogs();
 
                 let allTimeXP = 0;
                 let todayWorkCount = 0;
@@ -207,7 +41,6 @@
 
                 updateShieldClearance(allTimeXP);
                 renderMissionDebriefs(logs.slice(0, 8), logs.length);
-                await updateTacticalDebrief(logs);
 
             } catch (err) {
                 console.warn("Analytics load error:", err);
@@ -461,7 +294,7 @@
 
             if (logs.length === 0) {
                 list.innerHTML = `
-                    <div class="text-center text-zinc-600 text-xs font-bold font-mono uppercase tracking-wider flex flex-col items-center gap-1.5 py-6">
+                    <div class="text-center text-zinc-600 text-xs font-bold font-mono uppercase tracking-wider flex flex-col items-center gap-1.5 py-6 md:col-span-2">
                         <i data-lucide="zap" class="w-5 h-5 text-[#FACC15]"></i>
                         <span>NO SESSIONS YET</span>
                         <span class="text-[10px] text-zinc-500 normal-case font-medium">Press YELLOW on your ESP32 to start your first session.</span>

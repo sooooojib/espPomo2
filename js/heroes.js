@@ -557,7 +557,7 @@
         let hulkEarthquakeTimeout = null;
         let hulkAudioTimeout = null;
 
-        function triggerHulkSmashSequence() {
+        function triggerHulkSmashSequence(silent = false) {
             const overlay = document.getElementById('hulk-smash-overlay');
             if (!overlay) return;
 
@@ -574,7 +574,7 @@
 
             // 1. Audio Impact Boom synchronized with sample accuracy using Web Audio hardware clock
             // (Plays incoming air whoosh during fist flight, followed by massive seismic impact at 0.24s)
-            if (typeof AudioEngine !== 'undefined' && AudioEngine.hulkSmash) {
+            if (!silent && typeof AudioEngine !== 'undefined' && AudioEngine.hulkSmash) {
                 AudioEngine.hulkSmash(0.24);
             }
 
@@ -601,13 +601,16 @@
         // =========================================================================
         // SIGNATURE SUPERPOWER ENERGY EFFECT TRIGGER (Web, Smash, Shield Throw, Thunder, Unibeam)
         // =========================================================================
-        function triggerSuperpower(heroKey) {
-            const activeKey = heroKey || currentHeroKey;
+        // opts.silent: play the visuals only (used when another sound, like the
+        // session-complete fanfare, is already playing)
+        function triggerSuperpower(heroKey, opts = {}) {
+            const activeKey = normalizeHeroKey(heroKey || currentHeroKey);
             const hero = HERO_PROFILES[activeKey];
             if (!hero) return;
+            const silent = !!opts.silent;
 
             // Hulk sound will be synchronized on fist collision in triggerHulkSmashSequence
-            if (activeKey !== 'hulk' && hero.sound) hero.sound();
+            if (!silent && activeKey !== 'hulk' && hero.sound) hero.sound();
 
             const stage = document.getElementById('hero-avatar-stage');
             const fx = document.getElementById('hero-energy-fx');
@@ -665,7 +668,7 @@
                 // HULK: Full-Screen Dual-Fist Comic Smash & Gamma Crater Shockwave
                 if (parentCard) parentCard.classList.add('earthquake');
                 powerStickerText = "*KRAAAK!* HULK SMASH!";
-                triggerHulkSmashSequence();
+                triggerHulkSmashSequence(silent);
                 fxHtml = `
                     <div class="gamma-crater relative w-full h-full flex items-center justify-center">
                         <svg class="w-52 h-52 absolute -m-8 pointer-events-none" viewBox="0 0 180 180">
